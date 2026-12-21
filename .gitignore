@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.db
+*.sqlite
+baileys_auth/
+bills_pdf/
+auto_backups/
+.env
+npm-debug.log*
+drive-oauth.local.json

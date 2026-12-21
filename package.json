@@ -1,0 +1,46 @@
+{
+  "name": "hardware-store-billing",
+  "productName": "Hardware Store Billing",
+  "version": "1.0.1",
+  "description": "Hardware store billing and stock desktop app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.hardwarestore.billing",
+    "win": {
+      "target": "nsis",
+      "sign": null
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "saeedsmulla",
+        "repo": "Hardware-Store-POS"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/sql.js/dist/sql-wasm.wasm",
+        "to": "sql-wasm.wasm"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.3",
+    "chart.js": "^4.6.3",
+    "electron-log": "^5.4.4",
+    "electron-updater": "^6.8.11",
+    "nodemailer": "^10.6.4",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4",
+    "sql.js": "^1.12.0",
+    "xlsx": "^0.18.5"
+  }
+}
