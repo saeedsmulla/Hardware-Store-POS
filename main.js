@@ -1497,7 +1497,7 @@ function renderBillHtmlForPrint(bill, items, config) {
     gstEnabled ? `<div style="display:flex;justify-content:space-between;padding:3px 0;color:#0f766e;"><span>Total CGST:</span><strong>+₹${totalCgst.toFixed(2)}</strong></div>` : '',
     gstEnabled ? `<div style="display:flex;justify-content:space-between;padding:3px 0;color:#0369a1;"><span>Total SGST:</span><strong>+₹${totalSgst.toFixed(2)}</strong></div>` : '',
     gstEnabled ? `<div style="display:flex;justify-content:space-between;padding:3px 0;color:${accentDark};font-weight:700;"><span>Total GST:</span><strong>+₹${gstAmount.toFixed(2)}</strong></div>` : '',
-    `<div style="display:flex;justify-content:space-between;padding:3px 0;color:#334155;"><span>Paid Through:</span><strong>${payMode}</strong></div>`
+    !isQuotation ? `<div style="display:flex;justify-content:space-between;padding:3px 0;color:#334155;"><span>Paid Through:</span><strong>${payMode}</strong></div>` : ''
   ].filter(Boolean).join('');
 
   const qrBlockHtml = qrSrc
@@ -1532,7 +1532,7 @@ function renderBillHtmlForPrint(bill, items, config) {
         <div style="font-size:15px;font-weight:800;color:${accentDark};">${docNumberText}</div>
         <div style="font-size:12px;color:#334155;margin-top:4px;"><strong>Date:</strong> ${escapeHtml(bill.created_at)}</div>
         <div style="font-size:12px;color:#334155;margin-top:3px;"><strong>State:</strong> Maharashtra (27)</div>
-        <div style="font-size:12px;color:#334155;margin-top:3px;"><strong>Paid Through:</strong> ${payMode}</div>
+        ${isQuotation ? '' : `<div style="font-size:12px;color:#334155;margin-top:3px;"><strong>Paid Through:</strong> ${payMode}</div>`}
       </div>
     </div>
 
@@ -1685,6 +1685,10 @@ app.whenReady().then(async () => {
   }, 60 * 60 * 1000);
 
   // Auth, Password Reset & Store Settings
+  ipcMain.handle('auth:listUsernames', () => {
+    return queryAll('SELECT username FROM users ORDER BY id ASC').map((u) => u.username);
+  });
+
   ipcMain.handle('auth:login', (_event, { username, password }) => {
     const cleanUser = String(username || '').trim();
     const cleanPass = String(password || '');
@@ -2800,7 +2804,9 @@ app.whenReady().then(async () => {
 
     const docType = payload.doc_type === 'quotation' ? 'quotation' : 'bill';
     const isQuotation = docType === 'quotation';
-    const paymentMode = normalizePaymentMode(payload.payment_mode || 'CASH');
+    const paymentMode = isQuotation
+      ? 'N/A'
+      : normalizePaymentMode(payload.payment_mode || 'CASH');
     const gstEnabled = Boolean(payload.gst_enabled);
     const gstTaxScope = payload.gst_tax_scope === 'per_item' ? 'per_item' : 'overall';
     const fallbackOverallRate = gstEnabled
@@ -3194,7 +3200,10 @@ app.whenReady().then(async () => {
     const hideStoreName = Boolean(Number(bill.hide_store_name));
     const senderLabel = hideStoreName ? 'our team' : `*${config.shop_name}*`;
     const docWord = isQuotation ? `Quotation #${bill.id}` : `Bill #${bill.id}`;
-    const greeting = `Hello ${bill.customer_name}, please find your ${docWord} (Total: ₹${Number(bill.grand_total).toFixed(2)} • Paid via ${bill.payment_mode || 'CASH'}) PDF attached.\nRegards, ${senderLabel}`;
+    const amountPart = isQuotation
+      ? `(Total: ₹${Number(bill.grand_total).toFixed(2)})`
+      : `(Total: ₹${Number(bill.grand_total).toFixed(2)} • Paid via ${bill.payment_mode || 'CASH'})`;
+    const greeting = `Hello ${bill.customer_name}, please find your ${docWord} ${amountPart} PDF attached.\nRegards, ${senderLabel}`;
 
     // 1. Copy the actual PDF file to the Windows clipboard so Ctrl+V attaches it directly
     await new Promise((resolve) => {
@@ -3266,7 +3275,9 @@ app.whenReady().then(async () => {
     const displaySender = hideStoreName ? 'Quotation Desk' : config.shop_name;
     const docLabel = isQuotation ? `Quotation #${bill.id}` : `Bill #${bill.id}`;
     const pdfFileName = isQuotation ? `Quotation-${bill.id}.pdf` : `Bill-${bill.id}.pdf`;
-    const greetingText = `Dear ${bill.customer_name},\n\nPlease find attached ${docLabel} (Amount: ₹${Number(bill.grand_total).toFixed(2)}, Mode: ${bill.payment_mode || 'CASH'}) in PDF format.\n\nWarm regards,\n${displaySender}`;
+    const greetingText = isQuotation
+      ? `Please find attached ${docLabel} (Amount: ₹${Number(bill.grand_total).toFixed(2)}) in PDF format.`
+      : `Please find attached ${docLabel} (Amount: ₹${Number(bill.grand_total).toFixed(2)}, Mode: ${bill.payment_mode || 'CASH'}) in PDF format. \n\nWarm regards,\n${displaySender}`;
 
     await transporter.sendMail({
       from: `"${displaySender}" <${config.sender_email}>`,
@@ -3597,9 +3608,11 @@ app.whenReady().then(async () => {
     const hideStoreName = Boolean(Number(bill.hide_store_name));
     const senderLabel = hideStoreName ? 'our team' : `*${config.shop_name}*`;
     const docWord = isQuotation ? `Quotation #${bill.id}` : `Bill #${bill.id}`;
+    const amountPart = isQuotation
+      ? `(Total: ₹${Number(bill.grand_total).toFixed(2)}).`
+      : `(Total: ₹${Number(bill.grand_total).toFixed(2)} • Mode: ${bill.payment_mode || 'CASH'}).`;
     const caption =
-      `Hello ${bill.customer_name}, please find your ${docWord} ` +
-      `(Total: ₹${Number(bill.grand_total).toFixed(2)} • Mode: ${bill.payment_mode || 'CASH'}).\n` +
+      `Hello ${bill.customer_name}, please find your ${docWord} ${amountPart}\n` +
       `Regards, ${senderLabel}`;
 
     const jid = `91${phoneDigits}@s.whatsapp.net`;

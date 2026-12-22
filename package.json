@@ -1,7 +1,7 @@
 {
   "name": "hardware-store-billing",
   "productName": "Hardware Store Billing",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Hardware store billing and stock desktop app",
   "main": "main.js",
   "scripts": {

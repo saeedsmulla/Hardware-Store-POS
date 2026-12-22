@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('storeApi', {
+  listLoginUsernames: () => ipcRenderer.invoke('auth:listUsernames'),
   login: (payload) => ipcRenderer.invoke('auth:login', payload),
   logout: () => ipcRenderer.invoke('auth:logout'),
   changePassword: (payload) => ipcRenderer.invoke('auth:changePassword', payload),

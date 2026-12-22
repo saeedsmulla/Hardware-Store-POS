@@ -63,12 +63,13 @@
 
     <form class="login-card" id="loginForm">
       <h2>Hardware Store POS</h2>
-      <p>Sign in to manage billing &amp; inventory (Default Admin: <strong>admin</strong> / <strong>admin123</strong>)
-      </p>
+      <p>Sign in to manage billing &amp; inventory.</p>
       <div id="loginError" class="login-error"></div>
       <div class="field-group">
         <label for="loginUsername">Username</label>
-        <input type="text" id="loginUsername" required autocomplete="username" />
+        <select id="loginUsername" required>
+          <option value="">Loading users...</option>
+        </select>
       </div>
       <div class="field-group">
         <label for="loginPassword">Password</label>
@@ -176,11 +177,11 @@
                 <span class="overall-disc-label">Document Mode:</span>
                 <label class="mode-chip">
                   <input type="checkbox" id="posDocBillCb" checked />
-                  <span>Bill (Deducts Stock)</span>
+                  <span>Bill</span>
                 </label>
                 <label class="mode-chip">
                   <input type="checkbox" id="posDocQuotationCb" />
-                  <span>Quotation (No Stock Deducted)</span>
+                  <span>Quotation</span>
                 </label>
               </div>
 
@@ -2429,7 +2430,7 @@
                 <td>#${b.id} ${typeBadge} ${gstBadge} ${hiddenBadge}</td>
                 <td>${b.customer_name}</td>
                 <td>${b.customer_mobile || '-'}</td>
-                <td><span class="cat-badge">${payMode}</span></td>
+                <td>${isQuot ? '<span class="current-user-note">—</span>' : `<span class="cat-badge">${payMode}</span>`}</td>
                 <td>${b.created_by || 'admin'}</td>
                 <td>₹${grossAmt.toFixed(2)}</td>
                 <td><span class="disc-pill">${discLabel}</span></td>
@@ -2589,6 +2590,29 @@
     }
 
     // Login & Logout
+    async function loadLoginUsernames(selectedUsername = '') {
+      const sel = document.getElementById('loginUsername');
+      if (!sel) return;
+      try {
+        const names = await window.storeApi.listLoginUsernames();
+        if (!Array.isArray(names) || names.length === 0) {
+          sel.innerHTML = '<option value="">No users found</option>';
+          return;
+        }
+        sel.innerHTML = names
+          .map((u) => `<option value="${u}">${u}</option>`)
+          .join('');
+        if (selectedUsername && names.includes(selectedUsername)) {
+          sel.value = selectedUsername;
+        }
+      } catch (_err) {
+        sel.innerHTML = '<option value="">Unable to load users</option>';
+      }
+    }
+
+    loadLoginUsernames();
+
+
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('loginError');
@@ -2617,6 +2641,7 @@
       renderBillLines();
       appShell.style.display = 'none';
       loginScreen.style.display = 'flex';
+      await loadLoginUsernames();
     });
 
     // Forgot Password Modal
@@ -3126,9 +3151,12 @@
         return showToast('Please select Percentage (%) or Rupees (₹) for the overall discount.', 'err');
       }
 
-      const chosenPaymentMode = await requestPaymentMode(isQuot);
-      if (!chosenPaymentMode) {
-        return;
+      let chosenPaymentMode = 'N/A';
+      if (!isQuot) {
+        chosenPaymentMode = await requestPaymentMode(false);
+        if (!chosenPaymentMode) {
+          return;
+        }
       }
 
       const gstEnabled = isGstEnabledMode();
@@ -3725,7 +3753,10 @@
         }
 
         const paidLineEl = getEl('rcptPaidModeLine');
-        if (paidLineEl) paidLineEl.innerHTML = `<strong>Paid Through:</strong> ${payMode}`;
+        if (paidLineEl) {
+          paidLineEl.style.display = isQuotation ? 'none' : 'block';
+          paidLineEl.innerHTML = isQuotation ? '' : `<strong>Paid Through:</strong> ${payMode}`;
+        }
 
         const greetingEl = getEl('rcptGreeting');
         if (greetingEl) {
@@ -4636,14 +4667,14 @@
       titleEl.textContent = 'Installing Update...';
       subEl.textContent = 'The app will restart automatically in a few seconds.';
       actionsEl.style.display = 'none';
-      window.api.installUpdateNow();
+      window.storeApi.installUpdateNow();
     };
 
     document.getElementById('btn-update-later').onclick = () => {
       overlay.style.display = 'none';
     };
 
-    window.api.onUpdateStatus((data) => {
+    window.storeApi.onUpdateStatus((data) => {
       if (data.state === 'available') {
         overlay.style.display = 'flex';
         titleEl.textContent = `Update Found (v${data.version})`;
