@@ -1618,22 +1618,56 @@ async function buildBillPdfFile(bill, items, config) {
   return pdfPath;
 }
 
+function sendUpdateStatus(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update:status', payload);
+  }
+}
+
 function setupAutoUpdater() {
   if (!app.isPackaged) return;
 
   autoUpdater.logger = log;
   log.transports.file.level = 'info';
+  autoUpdater.autoDownload = true;
 
-  autoUpdater.on('checking-for-update', () => log.info('Checking for update...'));
-  autoUpdater.on('update-available', (info) => log.info('Update available:', info.version));
-  autoUpdater.on('update-not-available', () => log.info('App is up to date.'));
-  autoUpdater.on('error', (err) => log.error('Auto-update error:', err));
-  autoUpdater.on('update-downloaded', (info) => {
-    log.info('Update downloaded:', info.version);
+  autoUpdater.on('checking-for-update', () => {
+    log.info('Checking for update...');
+    sendUpdateStatus({ state: 'checking' });
   });
 
-  autoUpdater.checkForUpdatesAndNotify();
+  autoUpdater.on('update-available', (info) => {
+    log.info('Update available:', info.version);
+    sendUpdateStatus({ state: 'available', version: info.version, percent: 0 });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    sendUpdateStatus({
+      state: 'downloading',
+      percent: Math.round(progress.percent || 0)
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    log.info('Update downloaded:', info.version);
+    sendUpdateStatus({ state: 'downloaded', version: info.version });
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    sendUpdateStatus({ state: 'idle' });
+  });
+
+  autoUpdater.on('error', (err) => {
+    log.error('Auto-update error:', err);
+    sendUpdateStatus({ state: 'error', message: err.message });
+  });
+
+  autoUpdater.checkForUpdates();
 }
+
+ipcMain.on('update:install-now', () => {
+  autoUpdater.quitAndInstall(false, true);
+});
 
 app.whenReady().then(async () => {
   await initDatabase();

@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    allow:
+      - dependency-name: "@whiskeysockets/baileys"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "whatsapp-update"

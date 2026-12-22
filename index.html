@@ -4604,6 +4604,67 @@
     document.getElementById('analyticsRefreshBtn').addEventListener('click', refreshAnalytics);
     syncBillingModeUi();
   </script>
+
+  <div id="update-overlay"
+    style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.85); color:#fff; z-index:9999; align-items:center; justify-content:center; font-family:sans-serif;">
+    <div
+      style="background:#1e293b; padding:28px 32px; border-radius:12px; width:360px; text-align:center; box-shadow:0 20px 40px rgba(0,0,0,0.4);">
+      <h2 id="update-title" style="margin:0 0 8px;">Updating App...</h2>
+      <p id="update-subtitle" style="margin:0 0 16px; color:#cbd5e1; font-size:14px;">Please wait while the new version
+        downloads.</p>
+      <div style="background:#334155; height:10px; border-radius:6px; overflow:hidden; margin-bottom:16px;">
+        <div id="update-bar" style="background:#22c55e; height:100%; width:0%; transition:width 0.2s;"></div>
+      </div>
+      <div id="update-actions" style="display:none; gap:8px; justify-content:center;">
+        <button id="btn-update-now"
+          style="padding:8px 16px; background:#22c55e; color:#0f172a; border:none; border-radius:6px; font-weight:600; cursor:pointer;">Restart
+          &amp; Update</button>
+        <button id="btn-update-later"
+          style="padding:8px 16px; background:#475569; color:#fff; border:none; border-radius:6px; cursor:pointer;">Later</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const overlay = document.getElementById('update-overlay');
+    const titleEl = document.getElementById('update-title');
+    const subEl = document.getElementById('update-subtitle');
+    const barEl = document.getElementById('update-bar');
+    const actionsEl = document.getElementById('update-actions');
+
+    document.getElementById('btn-update-now').onclick = () => {
+      titleEl.textContent = 'Installing Update...';
+      subEl.textContent = 'The app will restart automatically in a few seconds.';
+      actionsEl.style.display = 'none';
+      window.api.installUpdateNow();
+    };
+
+    document.getElementById('btn-update-later').onclick = () => {
+      overlay.style.display = 'none';
+    };
+
+    window.api.onUpdateStatus((data) => {
+      if (data.state === 'available') {
+        overlay.style.display = 'flex';
+        titleEl.textContent = `Update Found (v${data.version})`;
+        subEl.textContent = 'Starting download...';
+        actionsEl.style.display = 'none';
+      } else if (data.state === 'downloading') {
+        overlay.style.display = 'flex';
+        titleEl.textContent = 'Downloading Update...';
+        subEl.textContent = `${data.percent}% complete — please keep the app open.`;
+        barEl.style.width = `${data.percent}%`;
+      } else if (data.state === 'downloaded') {
+        overlay.style.display = 'flex';
+        titleEl.textContent = `Ready to Install (v${data.version})`;
+        subEl.textContent = 'Restart now to finish updating. Your bills and data are safe.';
+        barEl.style.width = '100%';
+        actionsEl.style.display = 'flex';
+      } else if (data.state === 'error') {
+        overlay.style.display = 'none';
+      }
+    });
+  </script>
 </body>
 
 </html>

@@ -70,6 +70,12 @@ contextBridge.exposeInMainWorld('storeApi', {
     ipcRenderer.on('wa:status', listener);
     return () => ipcRenderer.removeListener('wa:status', listener);
   },
+  onUpdateStatus: (callback) => {
+    ipcRenderer.on('update:status', (_event, data) => callback(data));
+  },
+  installUpdateNow: () => {
+    ipcRenderer.send('update:install-now');
+  },
 
   backupDatabase: () => ipcRenderer.invoke('db:backup'),
   restoreDatabase: () => ipcRenderer.invoke('db:restore')
