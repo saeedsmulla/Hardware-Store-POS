@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('storeApi', {
   installUpdateNow: () => {
     ipcRenderer.send('update:install-now');
   },
+  getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
 
   backupDatabase: () => ipcRenderer.invoke('db:backup'),
   restoreDatabase: () => ipcRenderer.invoke('db:restore')

@@ -1669,6 +1669,8 @@ ipcMain.on('update:install-now', () => {
   autoUpdater.quitAndInstall(false, true);
 });
 
+ipcMain.handle('app:getVersion', () => app.getVersion());
+
 app.whenReady().then(async () => {
   await initDatabase();
 
