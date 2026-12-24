@@ -190,8 +190,10 @@ function runScheduledLocalAutoBackupIfDue() {
 function loadLocalDriveConfig() {
   const candidates = [
     path.join(__dirname, 'drive-oauth.local.json'),
+    app.isPackaged ? path.join(process.resourcesPath, 'drive-oauth.local.json') : null,
     path.join(app.getPath('userData'), 'drive-oauth.local.json')
-  ];
+  ].filter(Boolean);
+
   for (const p of candidates) {
     if (fs.existsSync(p)) {
       try {

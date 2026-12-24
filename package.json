@@ -26,6 +26,10 @@
       {
         "from": "node_modules/sql.js/dist/sql-wasm.wasm",
         "to": "sql-wasm.wasm"
+      },
+      {
+        "from": "drive-oauth.local.json",
+        "to": "drive-oauth.local.json"
       }
     ]
   },
