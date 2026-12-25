@@ -13,6 +13,7 @@ const http = require('http');
 const https = require('https');
 const QRCode = require('qrcode');
 const pino = require('pino');
+
 let baileysModulePromise = null;
 async function getBaileys() {
   if (!baileysModulePromise) {
@@ -1258,10 +1259,7 @@ async function initDatabase() {
     ? path.join(process.resourcesPath, 'sql-wasm.wasm')
     : path.join(__dirname, 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm');
 
-  SQL = await initSqlJs({
-    locateFile: () => wasmPath
-  });
-
+  SQL = await initSqlJs({ locateFile: () => wasmPath });
   dbPath = path.join(app.getPath('userData'), 'hardware-store.db');
 
   if (fs.existsSync(dbPath)) {
@@ -1301,7 +1299,6 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
-
 
 function numberToIndianWords(num) {
   const n = Math.floor(Math.abs(Number(num) || 0));
@@ -1348,13 +1345,9 @@ function formatRupeesInWords(amount) {
 function sanitizeQrImageSrc(rawSrc) {
   const clean = String(rawSrc || '').trim();
   if (!clean) return '';
-  if (/^data:image\/[a-zA-Z0-9.+-]+;base64,/i.test(clean) && clean.length > 40) {
-    return clean;
-  }
+  if (/^data:image\/[a-zA-Z0-9.+-]+;base64,/i.test(clean) && clean.length > 40) return clean;
   if (clean.startsWith('file://')) return clean;
-  if (fs.existsSync(clean)) {
-    return 'file:///' + clean.replace(/\\/g, '/').replace(/^\/+/, '');
-  }
+  if (fs.existsSync(clean)) return 'file:///' + clean.replace(/\\/g, '/').replace(/^\/+/, '');
   return '';
 }
 
@@ -1398,36 +1391,15 @@ function renderBillHtmlForPrint(bill, items, config) {
   const totalInWords = escapeHtml(formatRupeesInWords(finalTotal));
   const taxInWords = escapeHtml(formatRupeesInWords(gstAmount));
 
-  let slabs = [];
-  if (gstEnabled) {
-    try {
-      slabs = bill.gst_slabs_json ? JSON.parse(bill.gst_slabs_json) : [];
-    } catch (_e) {
-      slabs = [];
-    }
-    if (!Array.isArray(slabs) || slabs.length === 0) {
-      slabs = [{
-        rate: gstRate,
-        taxableAmount,
-        gstAmount,
-        cgstAmount: Number((gstAmount / 2).toFixed(2)),
-        sgstAmount: Number((gstAmount / 2).toFixed(2)),
-        totalWithGst: Number((taxableAmount + gstAmount).toFixed(2))
-      }];
-    }
-  }
-
   const docTitle = isQuotation
     ? (gstEnabled ? 'TAX QUOTATION' : 'QUOTATION')
     : (gstEnabled ? 'TAX INVOICE' : 'BILL OF SUPPLY');
   const docNumberText = isQuotation ? `QUOTE #${bill.id}` : `INV #${bill.id}`;
 
-  // Distinct rich palette (Royal Indigo & Teal/Amber accents) different from reference sample
   const accentDark = isQuotation ? '#312e81' : (gstEnabled ? '#0f766e' : '#1e3a8a');
   const accentMid = isQuotation ? '#6d28d9' : (gstEnabled ? '#0d9488' : '#2563eb');
   const softHeaderBg = isQuotation ? '#eef2ff' : (gstEnabled ? '#f0fdfa' : '#eff6ff');
   const stripeBg = '#f8fafc';
-
 
   const itemRowsHtml = items.map((r, idx) => {
     const qty = Number(r.qty) || 0;
@@ -1449,34 +1421,24 @@ function renderBillHtmlForPrint(bill, items, config) {
       <td style="padding:8px 7px;${cellBorder}color:#0f172a;">₹${rate.toFixed(2)}</td>
       ${hasAnyDiscount ? `<td style="padding:8px 7px;${cellBorder}color:#059669;font-weight:600;">${itemDisc > 0 ? `-₹${itemDisc.toFixed(2)}` : '-'}</td>` : ''}
       ${gstEnabled ? `
-        <td style="padding:8px 7px;${cellBorder}color:#0f766e;">
-          <div><strong>₹${halfAmt}</strong> <span style="font-size:10.5px;color:#64748b;">(${halfRate}%)</span></div>
-        </td>
-        <td style="padding:8px 7px;${cellBorder}color:#0369a1;">
-          <div><strong>₹${halfAmt}</strong> <span style="font-size:10.5px;color:#64748b;">(${halfRate}%)</span></div>
-        </td>
+        <td style="padding:8px 7px;${cellBorder}color:#0f766e;"><div><strong>₹${halfAmt}</strong> <span style="font-size:10.5px;color:#64748b;">(${halfRate}%)</span></div></td>
+        <td style="padding:8px 7px;${cellBorder}color:#0369a1;"><div><strong>₹${halfAmt}</strong> <span style="font-size:10.5px;color:#64748b;">(${halfRate}%)</span></div></td>
       ` : ''}
       <td style="padding:8px 7px;${cellBorder}text-align:right;font-weight:700;color:#0f172a;">₹${lineAmountWithGst.toFixed(2)}</td>
-    </tr>
-  `;
+    </tr>`;
   }).join('');
 
   const shippingRowHtml = shippingCharge > 0
-    ? `
-      <tr style="background:#fffbeb;">
-       <td style="padding:8px 7px;${cellBorder}color:#92400e;">—</td>
-       <td style="padding:8px 7px;${cellBorder}font-weight:700;color:#92400e;">Shipping &amp; Packaging</td>
-       <td style="padding:8px 7px;${cellBorder}color:#92400e;">—</td>
-       <td style="padding:8px 7px;${cellBorder}color:#92400e;">—</td>
-       <td style="padding:8px 7px;${cellBorder}color:#92400e;">₹${shippingCharge.toFixed(2)}</td>
-       ${hasAnyDiscount ? `<td style="padding:8px 7px;${cellBorder}color:#92400e;">-</td>` : ''}
-       ${gstEnabled ? `
-        <td style="padding:8px 7px;${cellBorder}color:#64748b;">-</td>
-        <td style="padding:8px 7px;${cellBorder}color:#64748b;">-</td>
-      ` : ''}
-       <td style="padding:8px 7px;${cellBorder}text-align:right;font-weight:700;color:#92400e;">₹${shippingCharge.toFixed(2)}</td>
-      </tr>
-    `
+    ? `<tr style="background:#fffbeb;">
+      <td style="padding:8px 7px;${cellBorder}color:#92400e;">—</td>
+      <td style="padding:8px 7px;${cellBorder}font-weight:700;color:#92400e;">Shipping &amp; Packaging</td>
+      <td style="padding:8px 7px;${cellBorder}color:#92400e;">—</td>
+      <td style="padding:8px 7px;${cellBorder}color:#92400e;">—</td>
+      <td style="padding:8px 7px;${cellBorder}color:#92400e;">₹${shippingCharge.toFixed(2)}</td>
+      ${hasAnyDiscount ? `<td style="padding:8px 7px;${cellBorder}color:#92400e;">-</td>` : ''}
+      ${gstEnabled ? `<td style="padding:8px 7px;${cellBorder}color:#64748b;">-</td><td style="padding:8px 7px;${cellBorder}color:#64748b;">-</td>` : ''}
+      <td style="padding:8px 7px;${cellBorder}text-align:right;font-weight:700;color:#92400e;">₹${shippingCharge.toFixed(2)}</td>
+    </tr>`
     : '';
 
   const tableTotalRowHtml = `
@@ -1484,13 +1446,9 @@ function renderBillHtmlForPrint(bill, items, config) {
       <td colspan="4" style="padding:6px 7px;${cellBorder}text-align:right;">TOTAL</td>
       <td style="padding:6px 7px;${cellBorder}">₹${afterDiscount.toFixed(2)}</td>
       ${hasAnyDiscount ? `<td style="padding:6px 7px;${cellBorder}color:#059669;">${totalDiscAmt > 0 ? `-₹${totalDiscAmt.toFixed(2)}` : '-'}</td>` : ''}
-      ${gstEnabled ? `
-        <td style="padding:6px 7px;${cellBorder}color:#0f766e;">₹${totalCgst.toFixed(2)}</td>
-        <td style="padding:6px 7px;${cellBorder}color:#0369a1;">₹${totalSgst.toFixed(2)}</td>
-      ` : ''}
+      ${gstEnabled ? `<td style="padding:6px 7px;${cellBorder}color:#0f766e;">₹${totalCgst.toFixed(2)}</td><td style="padding:6px 7px;${cellBorder}color:#0369a1;">₹${totalSgst.toFixed(2)}</td>` : ''}
       <td style="padding:6px 7px;${cellBorder}text-align:right;">₹${finalTotal.toFixed(2)}</td>
-    </tr>
-  `;
+    </tr>`;
 
   const rightSummaryRows = [
     `<div style="display:flex;justify-content:space-between;padding:3px 0;"><span>Subtotal:</span><strong>₹${afterDiscount.toFixed(2)}</strong></div>`,
@@ -1503,12 +1461,10 @@ function renderBillHtmlForPrint(bill, items, config) {
   ].filter(Boolean).join('');
 
   const qrBlockHtml = qrSrc
-    ? `
-    <div style="margin-bottom:8px;padding:6px 8px;background:#ffffff;border:1px solid #cbd5e1;border-radius:6px;display:inline-flex;flex-direction:column;align-items:center;gap:4px;">
+    ? `<div style="margin-bottom:8px;padding:6px 8px;background:#ffffff;border:1px solid #cbd5e1;border-radius:6px;display:inline-flex;flex-direction:column;align-items:center;gap:4px;">
       <img src="${qrSrc}" alt="QR Code" style="width:92px;height:92px;object-fit:contain;display:block;" />
       <span style="font-size:10.5px;font-weight:800;color:${accentDark};">Scan to Pay</span>
-    </div>
-  `
+    </div>`
     : '';
 
   return `
@@ -1523,13 +1479,12 @@ function renderBillHtmlForPrint(bill, items, config) {
         ${storeAddress ? `<div style="font-size:12.5px;color:#334155;margin-top:5px;">${storeAddress}</div>` : ''}
         <div style="font-size:12px;color:#475569;margin-top:4px;">
           ${[
-      storePhone ? `<strong>Phone:</strong> ${storePhone}` : '',
-      storeEmail ? `<strong>Email:</strong> ${storeEmail}` : '',
-      storeGst ? `<strong>GSTIN:</strong> ${storeGst}` : ''
-    ].filter(Boolean).join(' &nbsp;|&nbsp; ')}
+            storePhone ? `<strong>Phone:</strong> ${storePhone}` : '',
+            storeEmail ? `<strong>Email:</strong> ${storeEmail}` : '',
+            storeGst ? `<strong>GSTIN:</strong> ${storeGst}` : ''
+          ].filter(Boolean).join(' &nbsp;|&nbsp; ')}
         </div>
       </div>
-
       <div style="text-align:right;min-width:190px;background:${softHeaderBg};padding:10px 14px;border-radius:10px;border:1px solid #cbd5e1;">
         <div style="font-size:15px;font-weight:800;color:${accentDark};">${docNumberText}</div>
         <div style="font-size:12px;color:#334155;margin-top:4px;"><strong>Date:</strong> ${escapeHtml(bill.created_at)}</div>
@@ -1537,7 +1492,6 @@ function renderBillHtmlForPrint(bill, items, config) {
         ${isQuotation ? '' : `<div style="font-size:12px;color:#334155;margin-top:3px;"><strong>Paid Through:</strong> ${payMode}</div>`}
       </div>
     </div>
-
     <div style="margin:14px 0;padding:11px 14px;background:${stripeBg};border:1px solid #cbd5e1;border-left:4px solid ${accentMid};border-radius:8px;font-size:13px;">
       <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:${accentMid};margin-bottom:4px;">${isQuotation ? 'Quotation To' : 'Bill To'}</div>
       <div>
@@ -1547,7 +1501,6 @@ function renderBillHtmlForPrint(bill, items, config) {
         ${bill.customer_address ? ` &nbsp;•&nbsp; <strong>Address:</strong> ${escapeHtml(bill.customer_address)}` : ''}
       </div>
     </div>
-
     <table style="width:100%;border-collapse:collapse;font-size:12px;border:1px solid #cbd5e1;margin-top:8px;">
       <thead>
         <tr style="background:${softHeaderBg};color:${accentDark};">
@@ -1557,20 +1510,12 @@ function renderBillHtmlForPrint(bill, items, config) {
           <th style="padding:6px 6px;text-align:left;${cellBorder}border-bottom:2px solid ${accentMid};">Qty</th>
           <th style="padding:6px 6px;text-align:left;${cellBorder}border-bottom:2px solid ${accentMid};">Rate</th>
           ${hasAnyDiscount ? `<th style="padding:6px 6px;text-align:left;${cellBorder}border-bottom:2px solid ${accentMid};">Discount</th>` : ''}
-          ${gstEnabled ? `
-            <th style="padding:6px 6px;text-align:left;${cellBorder}border-bottom:2px solid ${accentMid};">CGST</th>
-            <th style="padding:6px 6px;text-align:left;${cellBorder}border-bottom:2px solid ${accentMid};">SGST</th>
-          ` : ''}
+          ${gstEnabled ? `<th style="padding:6px 6px;text-align:left;${cellBorder}border-bottom:2px solid ${accentMid};">CGST</th><th style="padding:6px 6px;text-align:left;${cellBorder}border-bottom:2px solid ${accentMid};">SGST</th>` : ''}
           <th style="padding:6px 6px;text-align:right;${cellBorder}border-bottom:2px solid ${accentMid};">Amount</th>
         </tr>
       </thead>
-      <tbody>
-        ${itemRowsHtml}
-        ${shippingRowHtml}
-        ${tableTotalRowHtml}
-      </tbody>
+      <tbody>${itemRowsHtml}${shippingRowHtml}${tableTotalRowHtml}</tbody>
     </table>
-
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:16px;flex-wrap:wrap;">
       <div style="flex:1.15;min-width:240px;font-size:12px;color:#334155;background:${stripeBg};padding:12px 14px;border-radius:8px;border:1px solid #cbd5e1;">
         ${qrBlockHtml}
@@ -1582,16 +1527,14 @@ function renderBillHtmlForPrint(bill, items, config) {
         <div style="border-top:1px dashed #cbd5e1;padding-top:8px;">
           <div style="font-weight:700;color:${accentDark};margin-bottom:2px;">Declaration</div>
           <div style="color:#475569;line-height:1.4;">${isQuotation
-      ? 'We declare that this quotation is a tentative price estimate only and does not constitute a final sale or tax invoice.'
-      : 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.'}</div>
+            ? 'We declare that this quotation is a tentative price estimate only and does not constitute a final sale or tax invoice.'
+            : 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.'}</div>
         </div>
       </div>
-
       <div style="min-width:290px;background:${stripeBg};border:1px solid #cbd5e1;border-radius:10px;padding:12px 16px;font-size:12.5px;">
         ${rightSummaryRows}
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:2px solid ${accentDark};font-size:16px;font-weight:800;color:${accentDark};">
-          <span>Total Amount:</span>
-          <span>₹${finalTotal.toFixed(2)}</span>
+          <span>Total Amount:</span><span>₹${finalTotal.toFixed(2)}</span>
         </div>
         <div style="margin-top:18px;padding-top:10px;border-top:1px solid #cbd5e1;text-align:right;">
           <div style="font-size:11.5px;font-weight:700;color:#334155;">${hideStoreName ? 'For Authorised Desk' : `For ${storeName}`}</div>
@@ -1599,9 +1542,7 @@ function renderBillHtmlForPrint(bill, items, config) {
         </div>
       </div>
     </div>
-  </body>
-  </html>
-`;
+  </body></html>`;
 }
 
 async function buildBillPdfFile(bill, items, config) {
@@ -1628,57 +1569,25 @@ function sendUpdateStatus(payload) {
 
 function setupAutoUpdater() {
   if (!app.isPackaged) return;
-
   autoUpdater.logger = log;
   log.transports.file.level = 'info';
   autoUpdater.autoDownload = true;
 
-  autoUpdater.on('checking-for-update', () => {
-    log.info('Checking for update...');
-    sendUpdateStatus({ state: 'checking' });
-  });
-
-  autoUpdater.on('update-available', (info) => {
-    log.info('Update available:', info.version);
-    sendUpdateStatus({ state: 'available', version: info.version, percent: 0 });
-  });
-
-  autoUpdater.on('download-progress', (progress) => {
-    sendUpdateStatus({
-      state: 'downloading',
-      percent: Math.round(progress.percent || 0)
-    });
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    log.info('Update downloaded:', info.version);
-    sendUpdateStatus({ state: 'downloaded', version: info.version });
-  });
-
-  autoUpdater.on('update-not-available', () => {
-    sendUpdateStatus({ state: 'idle' });
-  });
-
-  autoUpdater.on('error', (err) => {
-    log.error('Auto-update error:', err);
-    sendUpdateStatus({ state: 'error', message: err.message });
-  });
-
+  autoUpdater.on('checking-for-update', () => sendUpdateStatus({ state: 'checking' }));
+  autoUpdater.on('update-available', (info) => sendUpdateStatus({ state: 'available', version: info.version, percent: 0 }));
+  autoUpdater.on('download-progress', (p) => sendUpdateStatus({ state: 'downloading', percent: Math.round(p.percent || 0) }));
+  autoUpdater.on('update-downloaded', (info) => sendUpdateStatus({ state: 'downloaded', version: info.version }));
+  autoUpdater.on('update-not-available', () => sendUpdateStatus({ state: 'idle' }));
+  autoUpdater.on('error', (err) => sendUpdateStatus({ state: 'error', message: err.message }));
   autoUpdater.checkForUpdates();
 }
 
-ipcMain.on('update:install-now', () => {
-  autoUpdater.quitAndInstall(false, true);
-});
-
+ipcMain.on('update:install-now', () => autoUpdater.quitAndInstall(false, true));
 ipcMain.handle('app:getVersion', () => app.getVersion());
 
 app.whenReady().then(async () => {
   await initDatabase();
-
-  if (app.isPackaged) {
-    Menu.setApplicationMenu(null);
-  }
+  if (app.isPackaged) Menu.setApplicationMenu(null);
 
   runScheduledLocalAutoBackupIfDue();
   await runScheduledGDriveAutoBackupIfDue();
@@ -1688,61 +1597,32 @@ app.whenReady().then(async () => {
     await runScheduledGDriveAutoBackupIfDue();
   }, 60 * 60 * 1000);
 
-  // Auth, Password Reset & Store Settings
-  ipcMain.handle('auth:listUsernames', () => {
-    return queryAll('SELECT username FROM users ORDER BY id ASC').map((u) => u.username);
-  });
+  ipcMain.handle('auth:listUsernames', () => queryAll('SELECT username FROM users ORDER BY id ASC').map((u) => u.username));
 
   ipcMain.handle('auth:login', (_event, { username, password }) => {
     const cleanUser = String(username || '').trim();
     const cleanPass = String(password || '');
-    if (!cleanUser || !cleanPass) {
-      throw new Error('Please enter both username and password.');
-    }
-
+    if (!cleanUser || !cleanPass) throw new Error('Please enter both username and password.');
     const rows = queryAll(
       'SELECT id, username, role FROM users WHERE LOWER(username) = LOWER(?) AND password_hash = ?',
       [cleanUser, hashPassword(cleanPass)]
     );
-
-    if (rows.length === 0) {
-      throw new Error('Incorrect username or password.');
-    }
-
+    if (rows.length === 0) throw new Error('Incorrect username or password.');
     currentUser = rows[0];
     return currentUser;
   });
 
-  ipcMain.handle('auth:logout', () => {
-    currentUser = null;
-    return { ok: true };
-  });
+  ipcMain.handle('auth:logout', () => { currentUser = null; return { ok: true }; });
 
   ipcMain.handle('auth:changePassword', (_event, { currentPassword, newPassword }) => {
     requireAuth();
     const curPass = String(currentPassword || '');
     const nextPass = String(newPassword || '');
-
-    if (!curPass || !nextPass) {
-      throw new Error('Please enter your current password and new password.');
-    }
-    if (nextPass.length < 4) {
-      throw new Error('New password must be at least 4 characters long.');
-    }
-
-    const rows = queryAll(
-      'SELECT id FROM users WHERE id = ? AND password_hash = ?',
-      [Number(currentUser.id), hashPassword(curPass)]
-    );
-
-    if (rows.length === 0) {
-      throw new Error('Current password is incorrect.');
-    }
-
-    db.run(
-      'UPDATE users SET password_hash = ? WHERE id = ?',
-      [hashPassword(nextPass), Number(currentUser.id)]
-    );
+    if (!curPass || !nextPass) throw new Error('Please enter your current password and new password.');
+    if (nextPass.length < 4) throw new Error('New password must be at least 4 characters long.');
+    const rows = queryAll('SELECT id FROM users WHERE id = ? AND password_hash = ?', [Number(currentUser.id), hashPassword(curPass)]);
+    if (rows.length === 0) throw new Error('Current password is incorrect.');
+    db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(nextPass), Number(currentUser.id)]);
     saveDatabase();
     return { ok: true };
   });
@@ -1751,45 +1631,31 @@ app.whenReady().then(async () => {
     const cleanUser = String(username || '').trim();
     const cleanCode = String(recoveryCode || '').trim();
     const nextPass = String(newPassword || '');
-
-    if (!cleanUser || !nextPass) {
-      throw new Error('Please enter username and a new password.');
-    }
-    if (nextPass.length < 4) {
-      throw new Error('New password must be at least 4 characters long.');
-    }
-
+    if (!cleanUser || !nextPass) throw new Error('Please enter username and a new password.');
+    if (nextPass.length < 4) throw new Error('New password must be at least 4 characters long.');
     const userRows = queryAll('SELECT id, username, role FROM users WHERE LOWER(username) = LOWER(?)', [cleanUser]);
-    if (userRows.length === 0) {
-      throw new Error('No account found with that username.');
-    }
-
+    if (userRows.length === 0) throw new Error('No account found with that username.');
     const savedCodeRow = queryAll("SELECT value FROM app_settings WHERE key = 'recovery_code'");
     const activeRecoveryCode = savedCodeRow.length > 0 ? savedCodeRow[0].value : 'STORE123';
-
-    if (cleanCode !== activeRecoveryCode) {
-      throw new Error('Invalid password recovery key.');
-    }
-
-    db.run(
-      'UPDATE users SET password_hash = ? WHERE id = ?',
-      [hashPassword(nextPass), Number(userRows[0].id)]
-    );
+    if (cleanCode !== activeRecoveryCode) throw new Error('Invalid password recovery key.');
+    db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(nextPass), Number(userRows[0].id)]);
     saveDatabase();
     return { ok: true, username: userRows[0].username };
   });
 
   ipcMain.handle('settings:getSenderConfig', () => {
     requireAuth();
+    const savedRecovery = getSetting('recovery_code', '');
     return {
-      shop_name: getSetting('shop_name', 'Hardware Store'),
+      shop_name: getSetting('shop_name', ''),
       store_address: getSetting('store_address', ''),
       store_gst_number: getSetting('store_gst_number', ''),
       default_gst_rate: Number(getSetting('default_gst_rate', '18')) || 18,
       sender_whatsapp: getSetting('sender_whatsapp', ''),
       sender_email: getSetting('sender_email', ''),
       sender_email_app_pass: getSetting('sender_email_app_pass', ''),
-      recovery_code: isAdminSession() ? getSetting('recovery_code', 'STORE123') : '',
+      recovery_code: isAdminSession() ? savedRecovery : '',
+      has_recovery_code: Boolean(String(savedRecovery || '').trim()),
       local_auto_backup_freq: getSetting('local_auto_backup_freq', 'never'),
       last_local_backup_at: getSetting('last_local_backup_at', ''),
       gdrive_connected_email: getSetting('gdrive_connected_email', ''),
@@ -1809,11 +1675,7 @@ app.whenReady().then(async () => {
     setSetting('local_auto_backup_freq', cleanFreq);
     saveDatabase();
     runScheduledLocalAutoBackupIfDue();
-    return {
-      ok: true,
-      local_auto_backup_freq: cleanFreq,
-      last_local_backup_at: getSetting('last_local_backup_at', '')
-    };
+    return { ok: true, local_auto_backup_freq: cleanFreq, last_local_backup_at: getSetting('last_local_backup_at', '') };
   });
 
   ipcMain.handle('backup:openAutoFolder', () => {
@@ -1827,9 +1689,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('gdrive:connectAccount', async () => {
     requireSuperAdmin();
     const online = await checkInternetAccess();
-    if (!online) {
-      throw new Error('No internet connection. Connect to the internet to sign in with Google Drive.');
-    }
+    if (!online) throw new Error('No internet connection. Connect to the internet to sign in with Google Drive.');
     return await connectGoogleDriveViaBrowser();
   });
 
@@ -1842,24 +1702,17 @@ app.whenReady().then(async () => {
     return { ok: true };
   });
 
-  ipcMain.handle('gdrive:saveSchedule', (_event, gdrive_auto_backup_freq) => {
+  ipcMain.handle('gdrive:saveSchedule', (_event, freq) => {
     requireSuperAdmin();
     const valid = ['never', 'daily', 'weekly', 'monthly'];
-    const cleanFreq = valid.includes(gdrive_auto_backup_freq) ? gdrive_auto_backup_freq : 'never';
+    const cleanFreq = valid.includes(freq) ? freq : 'never';
     setSetting('gdrive_auto_backup_freq', cleanFreq);
     saveDatabase();
     runScheduledGDriveAutoBackupIfDue();
-    return {
-      ok: true,
-      gdrive_auto_backup_freq: cleanFreq,
-      last_gdrive_backup_at: getSetting('last_gdrive_backup_at', '')
-    };
+    return { ok: true, gdrive_auto_backup_freq: cleanFreq, last_gdrive_backup_at: getSetting('last_gdrive_backup_at', '') };
   });
 
-  ipcMain.handle('gdrive:uploadNow', async () => {
-    requireSuperAdmin();
-    return await uploadDatabaseToGoogleDrive();
-  });
+  ipcMain.handle('gdrive:uploadNow', async () => { requireSuperAdmin(); return await uploadDatabaseToGoogleDrive(); });
 
   ipcMain.handle('gdrive:saveFolder', (_event, folderName) => {
     requireSuperAdmin();
@@ -1869,15 +1722,8 @@ app.whenReady().then(async () => {
     return { ok: true, gdrive_backup_folder: cleanFolder };
   });
 
-  ipcMain.handle('gdrive:restoreLatest', async () => {
-    requireSuperAdmin();
-    return await restoreLatestBackupFromGoogleDrive();
-  });
-
-  ipcMain.handle('analytics:getDashboard', (_event, period = 'daily') => {
-    requireAuth();
-    return buildAnalyticsDashboard(period);
-  });
+  ipcMain.handle('gdrive:restoreLatest', async () => { requireSuperAdmin(); return await restoreLatestBackupFromGoogleDrive(); });
+  ipcMain.handle('analytics:getDashboard', (_event, period = 'daily') => { requireAuth(); return buildAnalyticsDashboard(period); });
 
   ipcMain.handle('settings:saveSenderConfig', (_event, payload) => {
     requireAuth();
@@ -1914,7 +1760,7 @@ app.whenReady().then(async () => {
         setSetting('payment_qr_data', rawQr);
       } else if (!rawQr) {
         if (fs.existsSync(qrFilePath)) {
-          try { fs.unlinkSync(qrFilePath); } catch (_e) { }
+          try { fs.unlinkSync(qrFilePath); } catch (_e) {}
         }
         setSetting('payment_qr_path', '');
         setSetting('payment_qr_data', '');
@@ -1928,86 +1774,52 @@ app.whenReady().then(async () => {
   ipcMain.handle('settings:saveRecoveryCode', (_event, recoveryCode) => {
     requireSuperAdmin();
     const cleanCode = String(recoveryCode || '').trim();
-    if (cleanCode.length < 4) {
-      throw new Error('Recovery key must be at least 4 characters long.');
-    }
+    if (cleanCode.length < 4) throw new Error('Recovery key must be at least 4 characters long.');
     setSetting('recovery_code', cleanCode);
     saveDatabase();
     return { ok: true };
   });
 
-  // Users (Super Admin)
-  ipcMain.handle('users:list', () => {
-    requireSuperAdmin();
-    return queryAll('SELECT id, username, role, created_at FROM users ORDER BY id ASC');
-  });
-
+  // Users
+  ipcMain.handle('users:list', () => { requireSuperAdmin(); return queryAll('SELECT id, username, role, created_at FROM users ORDER BY id ASC'); });
   ipcMain.handle('users:create', (_event, { username, password, role }) => {
     requireSuperAdmin();
     const cleanUser = String(username || '').trim();
     const cleanPass = String(password || '');
     const cleanRole = role === 'super_admin' ? 'super_admin' : 'staff';
-
-    if (cleanUser.length < 3) {
-      throw new Error('Username must be at least 3 characters long.');
-    }
-    if (cleanPass.length < 4) {
-      throw new Error('Password must be at least 4 characters long.');
-    }
-
-    const dup = queryAll('SELECT id FROM users WHERE LOWER(username) = LOWER(?)', [cleanUser]);
-    if (dup.length > 0) {
+    if (cleanUser.length < 3) throw new Error('Username must be at least 3 characters long.');
+    if (cleanPass.length < 4) throw new Error('Password must be at least 4 characters long.');
+    if (queryAll('SELECT id FROM users WHERE LOWER(username) = LOWER(?)', [cleanUser]).length > 0) {
       throw new Error(`The username "${cleanUser}" is already taken.`);
     }
-
-    db.run(
-      'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)',
-      [cleanUser, hashPassword(cleanPass), cleanRole]
-    );
+    db.run('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)', [cleanUser, hashPassword(cleanPass), cleanRole]);
     saveDatabase();
     return { ok: true };
   });
-
   ipcMain.handle('users:delete', (_event, userId) => {
     requireSuperAdmin();
     const targetId = Number(userId);
-    if (currentUser && Number(currentUser.id) === targetId) {
-      throw new Error('You cannot remove the account currently signed in.');
-    }
+    if (currentUser && Number(currentUser.id) === targetId) throw new Error('You cannot remove the account currently signed in.');
     const targetRows = queryAll('SELECT id, role FROM users WHERE id = ?', [targetId]);
-    if (targetRows.length === 0) {
-      throw new Error('Selected user account was not found.');
+    if (targetRows.length === 0) throw new Error('Selected user account was not found.');
+    if (targetRows[0].role === 'super_admin' && Number(queryAll("SELECT COUNT(*) AS cnt FROM users WHERE role = 'super_admin'")[0].cnt) <= 1) {
+      throw new Error('At least one Super Admin account must remain active.');
     }
-    if (targetRows[0].role === 'super_admin') {
-      const adminCount = queryAll("SELECT COUNT(*) AS cnt FROM users WHERE role = 'super_admin'")[0].cnt;
-      if (Number(adminCount) <= 1) {
-        throw new Error('At least one Super Admin account must remain active.');
-      }
-    }
-
     db.run('DELETE FROM users WHERE id = ?', [targetId]);
     saveDatabase();
     return { ok: true };
   });
 
-  // Customers (exclude quotations from customer billed counts & totals)
+  // Customers
   ipcMain.handle('customers:list', () => {
     requireAuth();
     return queryAll(`
-      SELECT
-        c.*,
-        COUNT(b.id) AS total_bills,
-        COALESCE(SUM(b.grand_total), 0) AS total_spent
+      SELECT c.*, COUNT(b.id) AS total_bills, COALESCE(SUM(b.grand_total), 0) AS total_spent
       FROM customers c
-      LEFT JOIN bills b
-        ON b.customer_mobile = c.mobile
-       AND c.mobile != ''
-       AND COALESCE(b.doc_type, 'bill') = 'bill'
-      GROUP BY c.id
-      ORDER BY c.name ASC
+      LEFT JOIN bills b ON b.customer_mobile = c.mobile AND c.mobile != '' AND COALESCE(b.doc_type, 'bill') = 'bill'
+      GROUP BY c.id ORDER BY c.name ASC
     `);
   });
-
   ipcMain.handle('customers:findByMobile', (_event, mobile) => {
     requireAuth();
     const cleanMobile = normalizePhone(mobile);
@@ -2015,1178 +1827,332 @@ app.whenReady().then(async () => {
     const rows = queryAll('SELECT * FROM customers WHERE mobile = ?', [cleanMobile]);
     return rows.length > 0 ? rows[0] : null;
   });
-
   ipcMain.handle('customers:createOrUpdate', (_event, { id, name, mobile, email, address }) => {
     requireAuth();
     const cleanName = String(name || '').trim();
     const cleanMobile = normalizePhone(mobile);
     const cleanEmail = String(email || '').trim();
     const cleanAddress = String(address || '').trim();
-
-    if (!cleanName) {
-      throw new Error('Customer name is required.');
-    }
-    if (!isValidMobile(cleanMobile)) {
-      throw new Error('Please enter a valid 10-digit mobile number.');
-    }
-    if (cleanEmail && !isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address.');
-    }
-
+    if (!cleanName) throw new Error('Customer name is required.');
+    if (!isValidMobile(cleanMobile)) throw new Error('Please enter a valid 10-digit mobile number.');
+    if (cleanEmail && !isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.');
     if (id) {
       requireSuperAdmin();
       const targetId = Number(id);
-      const conflict = queryAll('SELECT id FROM customers WHERE mobile = ? AND id != ?', [cleanMobile, targetId]);
-      if (conflict.length > 0) {
+      if (queryAll('SELECT id FROM customers WHERE mobile = ? AND id != ?', [cleanMobile, targetId]).length > 0) {
         throw new Error('Another customer already uses this mobile number.');
       }
-      db.run(
-        `UPDATE customers
-         SET name = ?, mobile = ?, email = ?, address = ?
-         WHERE id = ?`,
-        [cleanName, cleanMobile, cleanEmail, cleanAddress, targetId]
-      );
+      db.run('UPDATE customers SET name = ?, mobile = ?, email = ?, address = ? WHERE id = ?', [cleanName, cleanMobile, cleanEmail, cleanAddress, targetId]);
       saveDatabase();
-      return { ok: true, id: targetId, name: cleanName, mobile: cleanMobile, email: cleanEmail, address: cleanAddress };
+      return { ok: true, id: targetId };
     }
-
     const existing = queryAll('SELECT * FROM customers WHERE mobile = ?', [cleanMobile]);
     if (existing.length > 0) {
-      db.run(
-        `UPDATE customers
-         SET name = ?,
-             email = CASE WHEN ? != '' THEN ? ELSE email END,
-             address = CASE WHEN ? != '' THEN ? ELSE address END
-         WHERE id = ?`,
-        [cleanName, cleanEmail, cleanEmail, cleanAddress, cleanAddress, existing[0].id]
-      );
+      db.run(`UPDATE customers SET name = ?, email = CASE WHEN ? != '' THEN ? ELSE email END, address = CASE WHEN ? != '' THEN ? ELSE address END WHERE id = ?`, [cleanName, cleanEmail, cleanEmail, cleanAddress, cleanAddress, existing[0].id]);
       saveDatabase();
-      return { ok: true, id: existing[0].id, name: cleanName, mobile: cleanMobile, email: cleanEmail, address: cleanAddress };
+      return { ok: true, id: existing[0].id };
     }
-
-    db.run(
-      `INSERT INTO customers (name, mobile, email, address)
-       VALUES (?, ?, ?, ?)`,
-      [cleanName, cleanMobile, cleanEmail, cleanAddress]
-    );
+    db.run('INSERT INTO customers (name, mobile, email, address) VALUES (?, ?, ?, ?)', [cleanName, cleanMobile, cleanEmail, cleanAddress]);
     const newId = queryAll('SELECT last_insert_rowid() AS id')[0].id;
     saveDatabase();
-    return { ok: true, id: newId, name: cleanName, mobile: cleanMobile, email: cleanEmail, address: cleanAddress };
+    return { ok: true, id: newId };
   });
-
   ipcMain.handle('customers:deleteMany', (_event, ids) => {
     requireSuperAdmin();
-    const list = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : [];
-    if (list.length === 0) {
-      throw new Error('Select at least one customer to delete.');
-    }
+    const list = (ids || []).map(Number).filter(Boolean);
+    if (!list.length) throw new Error('Select at least one customer to delete.');
     db.run('BEGIN TRANSACTION');
-    try {
-      for (const cid of list) {
-        db.run('DELETE FROM customers WHERE id = ?', [cid]);
-      }
-      db.run('COMMIT');
-      saveDatabase();
-      return { ok: true, deletedCount: list.length };
-    } catch (err) {
-      db.run('ROLLBACK');
-      throw err;
-    }
+    try { list.forEach((cid) => db.run('DELETE FROM customers WHERE id = ?', [cid])); db.run('COMMIT'); saveDatabase(); return { ok: true, deletedCount: list.length }; }
+    catch (err) { db.run('ROLLBACK'); throw err; }
   });
-
   ipcMain.handle('customers:exportExcel', async () => {
     requireAuth();
-    const rows = queryAll(`
-      SELECT
-        c.name,
-        c.mobile,
-        c.email,
-        c.address,
-        COUNT(b.id) AS total_bills,
-        COALESCE(SUM(b.grand_total), 0) AS total_spent
-      FROM customers c
-      LEFT JOIN bills b
-        ON b.customer_mobile = c.mobile
-       AND c.mobile != ''
-       AND COALESCE(b.doc_type, 'bill') = 'bill'
-      GROUP BY c.id
-      ORDER BY c.name ASC
-    `);
-
-    const today = new Date().toISOString().slice(0, 10);
-    const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Download Customers List (Excel)',
-      defaultPath: `customers-${today}.xlsx`,
-      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
-    });
-
+    const rows = queryAll(`SELECT c.name, c.mobile, c.email, c.address, COUNT(b.id) AS total_bills, COALESCE(SUM(b.grand_total), 0) AS total_spent FROM customers c LEFT JOIN bills b ON b.customer_mobile = c.mobile AND c.mobile != '' AND COALESCE(b.doc_type, 'bill') = 'bill' GROUP BY c.id ORDER BY c.name ASC`);
+    const { canceled, filePath } = await dialog.showSaveDialog({ title: 'Download Customers List (Excel)', defaultPath: `customers-${new Date().toISOString().slice(0, 10)}.xlsx`, filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }] });
     if (canceled || !filePath) return { canceled: true };
-
-    const data = rows.map((r) => ({
-      'Customer Name': r.name,
-      'Mobile No': r.mobile,
-      'Email ID': r.email || '',
-      Address: r.address || '',
-      'Total Bills': Number(r.total_bills) || 0,
-      'Total Billed (₹)': Number(r.total_spent) || 0
-    }));
-
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(data);
-    XLSX.utils.book_append_sheet(wb, ws, 'Customers');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((r) => ({ 'Customer Name': r.name, 'Mobile No': r.mobile, 'Email ID': r.email || '', Address: r.address || '', 'Total Bills': Number(r.total_bills) || 0, 'Total Billed (₹)': Number(r.total_spent) || 0 }))), 'Customers');
     XLSX.writeFile(wb, filePath);
     return { canceled: false, filePath, count: rows.length };
   });
 
   // Vendors
-  ipcMain.handle('vendors:list', () => {
-    requireAuth();
-    return queryAll('SELECT * FROM vendors ORDER BY vendor_name ASC');
-  });
-
+  ipcMain.handle('vendors:list', () => { requireAuth(); return queryAll('SELECT * FROM vendors ORDER BY vendor_name ASC'); });
   ipcMain.handle('vendors:create', (_event, { vendor_name, mobile, email, address }) => {
     requireAuth();
     const cleanName = String(vendor_name || '').trim();
     const cleanMobile = normalizePhone(mobile);
     const cleanEmail = String(email || '').trim();
     const cleanAddress = String(address || '').trim();
-
-    if (!cleanName) {
-      throw new Error('Vendor name is required.');
-    }
-    if (String(mobile || '').trim() && !isValidMobile(cleanMobile)) {
-      throw new Error('Please enter a valid 10-digit mobile number.');
-    }
-    if (cleanEmail && !isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address.');
-    }
-
-    db.run(
-      `INSERT INTO vendors (vendor_name, mobile, email, address)
-       VALUES (?, ?, ?, ?)`,
-      [cleanName, cleanMobile, cleanEmail, cleanAddress]
-    );
+    if (!cleanName) throw new Error('Vendor name is required.');
+    if (String(mobile || '').trim() && !isValidMobile(cleanMobile)) throw new Error('Please enter a valid 10-digit mobile number.');
+    if (cleanEmail && !isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.');
+    db.run('INSERT INTO vendors (vendor_name, mobile, email, address) VALUES (?, ?, ?, ?)', [cleanName, cleanMobile, cleanEmail, cleanAddress]);
     const id = queryAll('SELECT last_insert_rowid() AS id')[0].id;
     saveDatabase();
     return { id, vendor_name: cleanName, mobile: cleanMobile, email: cleanEmail, address: cleanAddress };
   });
-
   ipcMain.handle('vendors:update', (_event, { id, vendor_name, mobile, email, address }) => {
     requireSuperAdmin();
     const targetId = Number(id);
     const cleanName = String(vendor_name || '').trim();
-    const cleanMobile = normalizePhone(mobile);
-    const cleanEmail = String(email || '').trim();
-    const cleanAddress = String(address || '').trim();
-
-    if (!cleanName) {
-      throw new Error('Vendor name is required.');
-    }
-    if (String(mobile || '').trim() && !isValidMobile(cleanMobile)) {
-      throw new Error('Please enter a valid 10-digit mobile number.');
-    }
-    if (cleanEmail && !isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address.');
-    }
-
-    const existing = queryAll('SELECT id FROM vendors WHERE id = ?', [targetId]);
-    if (existing.length === 0) {
-      throw new Error('Vendor was not found.');
-    }
-
-    db.run(
-      `UPDATE vendors
-       SET vendor_name = ?, mobile = ?, email = ?, address = ?
-       WHERE id = ?`,
-      [cleanName, cleanMobile, cleanEmail, cleanAddress, targetId]
-    );
+    if (!cleanName) throw new Error('Vendor name is required.');
+    db.run('UPDATE vendors SET vendor_name = ?, mobile = ?, email = ?, address = ? WHERE id = ?', [cleanName, normalizePhone(mobile), String(email || '').trim(), String(address || '').trim(), targetId]);
     saveDatabase();
     return { ok: true };
   });
-
   ipcMain.handle('vendors:deleteMany', (_event, ids) => {
     requireSuperAdmin();
-    const list = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : [];
-    if (list.length === 0) {
-      throw new Error('Select at least one vendor to delete.');
-    }
+    const list = (ids || []).map(Number).filter(Boolean);
     db.run('BEGIN TRANSACTION');
-    try {
-      for (const vid of list) {
-        db.run('DELETE FROM vendors WHERE id = ?', [vid]);
-      }
-      db.run('COMMIT');
-      saveDatabase();
-      return { ok: true, deletedCount: list.length };
-    } catch (err) {
-      db.run('ROLLBACK');
-      throw err;
-    }
+    try { list.forEach((vid) => db.run('DELETE FROM vendors WHERE id = ?', [vid])); db.run('COMMIT'); saveDatabase(); return { ok: true, deletedCount: list.length }; }
+    catch (err) { db.run('ROLLBACK'); throw err; }
   });
 
-  // Categories
-  ipcMain.handle('categories:list', () => {
-    requireAuth();
-    return queryAll('SELECT * FROM categories ORDER BY name ASC');
-  });
-
+  // Categories & Items
+  ipcMain.handle('categories:list', () => { requireAuth(); return queryAll('SELECT * FROM categories ORDER BY name ASC'); });
   ipcMain.handle('categories:create', (_event, name) => {
     requireAuth();
     const cleanName = String(name || '').trim();
-    if (!cleanName) {
-      throw new Error('Please enter a category name.');
-    }
+    if (!cleanName) throw new Error('Please enter a category name.');
     const existing = queryAll('SELECT * FROM categories WHERE LOWER(TRIM(name)) = LOWER(?)', [cleanName]);
-    if (existing.length > 0) {
-      return existing[0];
-    }
+    if (existing.length > 0) return existing[0];
     db.run('INSERT INTO categories (name) VALUES (?)', [cleanName]);
     const id = queryAll('SELECT last_insert_rowid() AS id')[0].id;
     saveDatabase();
     return { id, name: cleanName };
   });
 
-  // Items & Stock
-  ipcMain.handle('items:list', () => {
-    requireAuth();
-    return queryAll('SELECT * FROM items ORDER BY id DESC');
-  });
-
+  ipcMain.handle('items:list', () => { requireAuth(); return queryAll('SELECT * FROM items ORDER BY id DESC'); });
   ipcMain.handle('items:createMaster', (_event, item) => {
     requireAuth();
     const cleanName = String(item.name || '').trim();
-    if (!cleanName) {
-      throw new Error('Product name is required.');
-    }
-
-    const dup = queryAll('SELECT id, name FROM items WHERE LOWER(TRIM(name)) = LOWER(?)', [cleanName]);
-    if (dup.length > 0) {
-      throw new Error(`"${dup[0].name}" is already registered in your Product Catalog.`);
-    }
-
-    const category = String(item.category || 'General').trim() || 'General';
-    const unit = String(item.unit || 'pcs').trim() || 'pcs';
-    const purchasePrice = item.purchase_price !== '' && item.purchase_price !== undefined
-      ? Number(item.purchase_price)
-      : 0;
-    const sellingPrice = item.selling_price !== '' && item.selling_price !== undefined
-      ? Number(item.selling_price)
-      : 0;
-    const gstRate = normalizeGstRate(item.gst_rate, 0);
-
-    if (!Number.isFinite(purchasePrice) || purchasePrice < 0 || !Number.isFinite(sellingPrice) || sellingPrice < 0) {
-      throw new Error('Rates must be 0 or higher.');
-    }
-
-    db.run('INSERT OR IGNORE INTO categories (name) VALUES (?)', [category]);
-
-    db.run(
-      `INSERT INTO items (name, category, unit, purchase_price, selling_price, gst_rate, stock_qty, last_restocked_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, NULL)`,
-      [cleanName, category, unit, purchasePrice, sellingPrice, gstRate]
-    );
-
+    if (!cleanName) throw new Error('Product name is required.');
+    if (queryAll('SELECT id FROM items WHERE LOWER(TRIM(name)) = LOWER(?)', [cleanName]).length > 0) throw new Error(`"${cleanName}" is already registered.`);
+    const cat = String(item.category || 'General').trim() || 'General';
+    db.run('INSERT OR IGNORE INTO categories (name) VALUES (?)', [cat]);
+    db.run('INSERT INTO items (name, category, unit, purchase_price, selling_price, gst_rate, stock_qty, last_restocked_at) VALUES (?, ?, ?, ?, ?, ?, 0, NULL)', [cleanName, cat, String(item.unit || 'pcs').trim() || 'pcs', Number(item.purchase_price) || 0, Number(item.selling_price) || 0, normalizeGstRate(item.gst_rate, 0)]);
     const newId = queryAll('SELECT last_insert_rowid() AS id')[0].id;
     saveDatabase();
-    return { ok: true, id: newId, name: cleanName, gst_rate: gstRate };
+    return { ok: true, id: newId, name: cleanName, gst_rate: normalizeGstRate(item.gst_rate, 0) };
   });
-
-  ipcMain.handle('items:updateCatalogItem', (_event, { id, name, category, unit, purchase_price, selling_price, gst_rate }) => {
+  ipcMain.handle('items:updateCatalogItem', (_event, p) => {
     requireSuperAdmin();
-    const targetId = Number(id);
-    const cleanName = String(name || '').trim();
-    if (!cleanName) {
-      throw new Error('Product name is required.');
-    }
-
-    const existing = queryAll('SELECT * FROM items WHERE id = ?', [targetId]);
-    if (existing.length === 0) {
-      throw new Error('Product was not found.');
-    }
-
-    const dup = queryAll('SELECT id FROM items WHERE LOWER(TRIM(name)) = LOWER(?) AND id != ?', [cleanName, targetId]);
-    if (dup.length > 0) {
-      throw new Error(`Another product already uses the name "${cleanName}".`);
-    }
-
-    const cleanCat = String(category || 'General').trim() || 'General';
-    const cleanUnit = String(unit || 'pcs').trim() || 'pcs';
-    const pPrice = Number(purchase_price);
-    const sPrice = Number(selling_price);
-    const nextGstRate = gst_rate !== undefined
-      ? normalizeGstRate(gst_rate, Number(existing[0].gst_rate) || 0)
-      : (Number(existing[0].gst_rate) || 0);
-
-    if (!Number.isFinite(pPrice) || pPrice < 0 || !Number.isFinite(sPrice) || sPrice < 0) {
-      throw new Error('Purchase and selling rates must be 0 or higher.');
-    }
-
-    db.run('INSERT OR IGNORE INTO categories (name) VALUES (?)', [cleanCat]);
-    db.run(
-      `UPDATE items
-       SET name = ?, category = ?, unit = ?, purchase_price = ?, selling_price = ?, gst_rate = ?
-       WHERE id = ?`,
-      [cleanName, cleanCat, cleanUnit, pPrice, sPrice, nextGstRate, targetId]
-    );
+    const existing = queryAll('SELECT * FROM items WHERE id = ?', [Number(p.id)]);
+    if (!existing.length) throw new Error('Product was not found.');
+    const cat = String(p.category || 'General').trim() || 'General';
+    db.run('INSERT OR IGNORE INTO categories (name) VALUES (?)', [cat]);
+    db.run('UPDATE items SET name = ?, category = ?, unit = ?, purchase_price = ?, selling_price = ?, gst_rate = ? WHERE id = ?', [String(p.name || '').trim(), cat, String(p.unit || 'pcs').trim() || 'pcs', Number(p.purchase_price), Number(p.selling_price), normalizeGstRate(p.gst_rate, existing[0].gst_rate), Number(p.id)]);
     saveDatabase();
     return { ok: true };
   });
-
   ipcMain.handle('items:addStockByName', (_event, { itemName, addQty, newPurchasePrice, newSellingPrice, vendorId }) => {
     requireAuth();
     const cleanName = String(itemName || '').trim();
-    if (!cleanName) {
-      throw new Error('Please choose or type a registered product name.');
-    }
-
     const matches = queryAll('SELECT * FROM items WHERE LOWER(TRIM(name)) = LOWER(?)', [cleanName]);
-    if (matches.length === 0) {
-      throw new Error(`ITEM_NOT_FOUND:${cleanName}`);
-    }
-
-    const item = matches[0];
-    const qty = Number(addQty);
-    if (!Number.isFinite(qty) || qty <= 0) {
-      throw new Error('Please enter a stock quantity greater than 0.');
-    }
-
-    if (newPurchasePrice === undefined || newPurchasePrice === null || String(newPurchasePrice).trim() === '') {
-      throw new Error('Purchase rate is required when adding stock.');
-    }
-    if (newSellingPrice === undefined || newSellingPrice === null || String(newSellingPrice).trim() === '') {
-      throw new Error('Selling rate is required when adding stock.');
-    }
-
-    const pPrice = Number(newPurchasePrice);
-    const sPrice = Number(newSellingPrice);
-
-    if (!Number.isFinite(pPrice) || pPrice <= 0) {
-      throw new Error('Purchase rate must be greater than ₹0.');
-    }
-    if (!Number.isFinite(sPrice) || sPrice <= 0) {
-      throw new Error('Selling rate must be greater than ₹0.');
-    }
-
-    if (pPrice !== Number(item.purchase_price) && !isAdminSession()) {
-      throw new Error('Only Super Admin can change purchase rates.');
-    }
-    if (sPrice !== Number(item.selling_price) && !isAdminSession()) {
-      throw new Error('Only Super Admin can change selling rates.');
-    }
-
+    if (!matches.length) throw new Error(`ITEM_NOT_FOUND:${cleanName}`);
+    const item = matches[0], qty = Number(addQty), pPrice = Number(newPurchasePrice), sPrice = Number(newSellingPrice);
+    if (!Number.isFinite(qty) || qty <= 0) throw new Error('Enter a stock quantity greater than 0.');
+    if (!Number.isFinite(pPrice) || pPrice <= 0 || !Number.isFinite(sPrice) || sPrice <= 0) throw new Error('Rates must be greater than ₹0.');
     let vendorName = '';
     const vId = vendorId ? Number(vendorId) : null;
-    if (vId) {
-      const vRows = queryAll('SELECT id, vendor_name FROM vendors WHERE id = ?', [vId]);
-      if (vRows.length > 0) {
-        vendorName = vRows[0].vendor_name;
-      }
-    }
-
+    if (vId) { const vRows = queryAll('SELECT vendor_name FROM vendors WHERE id = ?', [vId]); if (vRows.length) vendorName = vRows[0].vendor_name; }
     const nowStr = formatLocalTimestamp();
-
-    db.run(
-      `UPDATE items
-       SET stock_qty = ROUND(stock_qty + ?, 4),
-           purchase_price = ?,
-           selling_price = ?,
-           last_restocked_at = ?
-       WHERE id = ?`,
-      [qty, pPrice, sPrice, nowStr, item.id]
-    );
-
-    db.run(
-      `INSERT INTO restock_logs (item_id, item_name, qty_added, purchase_price, vendor_id, vendor_name, note, restocked_by, restocked_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        item.id,
-        item.name,
-        qty,
-        pPrice,
-        vId,
-        vendorName,
-        vendorName ? `Restocked (${vendorName})` : 'Stock Added',
-        currentUser.username,
-        nowStr
-      ]
-    );
-
+    db.run('UPDATE items SET stock_qty = ROUND(stock_qty + ?, 4), purchase_price = ?, selling_price = ?, last_restocked_at = ? WHERE id = ?', [qty, pPrice, sPrice, nowStr, item.id]);
+    db.run('INSERT INTO restock_logs (item_id, item_name, qty_added, purchase_price, vendor_id, vendor_name, note, restocked_by, restocked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [item.id, item.name, qty, pPrice, vId, vendorName, vendorName ? `Restocked (${vendorName})` : 'Stock Added', currentUser.username, nowStr]);
     saveDatabase();
-    return {
-      ok: true,
-      itemName: item.name,
-      newStock: Number((Number(item.stock_qty) + qty).toFixed(4))
-    };
+    return { ok: true, itemName: item.name, newStock: Number((Number(item.stock_qty) + qty).toFixed(4)) };
   });
-
   ipcMain.handle('items:setStockQty', (_event, { id, newQty }) => {
     requireSuperAdmin();
     const qty = Number(newQty);
-    if (!Number.isFinite(qty) || qty < 0) {
-      throw new Error('Stock quantity cannot be negative.');
-    }
-
     const rows = queryAll('SELECT * FROM items WHERE id = ?', [Number(id)]);
-    if (rows.length === 0) {
-      throw new Error('Product was not found.');
-    }
-    const item = rows[0];
-    const diff = Number((qty - Number(item.stock_qty)).toFixed(4));
-    const nowStr = formatLocalTimestamp();
-
-    db.run(
-      `UPDATE items
-       SET stock_qty = ?,
-           last_restocked_at = ?
-       WHERE id = ?`,
-      [qty, nowStr, item.id]
-    );
-
-    if (diff !== 0) {
-      db.run(
-        `INSERT INTO restock_logs (item_id, item_name, qty_added, purchase_price, note, restocked_by, restocked_at)
-         VALUES (?, ?, ?, ?, 'Manual Stock Edit', ?, ?)`,
-        [item.id, item.name, diff, Number(item.purchase_price) || 0, currentUser.username, nowStr]
-      );
-    }
-
+    if (!rows.length) throw new Error('Product was not found.');
+    const item = rows[0], diff = Number((qty - Number(item.stock_qty)).toFixed(4)), nowStr = formatLocalTimestamp();
+    db.run('UPDATE items SET stock_qty = ?, last_restocked_at = ? WHERE id = ?', [qty, nowStr, item.id]);
+    if (diff !== 0) db.run('INSERT INTO restock_logs (item_id, item_name, qty_added, purchase_price, note, restocked_by, restocked_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [item.id, item.name, diff, Number(item.purchase_price) || 0, 'Manual Stock Edit', currentUser.username, nowStr]);
     saveDatabase();
     return { ok: true };
   });
-
-  ipcMain.handle('items:restockHistory', (_event, itemId) => {
-    requireAuth();
-    if (itemId) {
-      return queryAll(
-        'SELECT * FROM restock_logs WHERE item_id = ? ORDER BY id DESC',
-        [Number(itemId)]
-      );
-    }
-    return queryAll('SELECT * FROM restock_logs ORDER BY id DESC LIMIT 250');
-  });
-
-  ipcMain.handle('items:updatePricing', (_event, { id, purchasePrice, sellingPrice }) => {
-    requireSuperAdmin();
-    const pPrice = Number(purchasePrice);
-    const sPrice = Number(sellingPrice);
-    if (!Number.isFinite(pPrice) || pPrice <= 0 || !Number.isFinite(sPrice) || sPrice <= 0) {
-      throw new Error('Purchase and selling rates must be greater than ₹0.');
-    }
-
-    db.run(
-      `UPDATE items
-       SET purchase_price = ?, selling_price = ?
-       WHERE id = ?`,
-      [pPrice, sPrice, Number(id)]
-    );
-    saveDatabase();
-    return { ok: true };
-  });
-
-  ipcMain.handle('items:deleteMany', (_event, ids) => {
-    requireSuperAdmin();
-    const list = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : [];
-    if (list.length === 0) {
-      throw new Error('Select at least one product to remove.');
-    }
-    db.run('BEGIN TRANSACTION');
-    try {
-      for (const itemId of list) {
-        db.run('DELETE FROM items WHERE id = ?', [itemId]);
-      }
-      db.run('COMMIT');
-      saveDatabase();
-      return { ok: true, deletedCount: list.length };
-    } catch (err) {
-      db.run('ROLLBACK');
-      throw err;
-    }
-  });
-
-  ipcMain.handle('items:exportStockExcel', async () => {
-    requireAuth();
-    const rows = queryAll('SELECT * FROM items WHERE stock_qty > 0 ORDER BY name ASC');
-    const today = new Date().toISOString().slice(0, 10);
-    const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Download Active Stock (Excel)',
-      defaultPath: `active-stock-${today}.xlsx`,
-      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
-    });
-
-    if (canceled || !filePath) return { canceled: true };
-
-    const data = rows.map((r) => ({
-      'Item Name': r.name,
-      Category: r.category || 'General',
-      Unit: r.unit,
-      'Purchase Rate': Number(r.purchase_price) || 0,
-      'Selling Rate': Number(r.selling_price) || 0,
-      'GST (%)': Number(r.gst_rate) || 0,
-      'Stock Qty': Number(r.stock_qty) || 0,
-      'Last Restocked': r.last_restocked_at || ''
-    }));
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(data);
-    XLSX.utils.book_append_sheet(wb, ws, 'Active Stock');
-    XLSX.writeFile(wb, filePath);
-    return { canceled: false, filePath, count: rows.length };
-  });
-
-  ipcMain.handle('items:exportCatalogExcel', async () => {
-    requireAuth();
-    const rows = queryAll('SELECT * FROM items ORDER BY name ASC');
-    const today = new Date().toISOString().slice(0, 10);
-    const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Download All Catalog Items (Excel)',
-      defaultPath: `product-catalog-${today}.xlsx`,
-      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
-    });
-
-    if (canceled || !filePath) return { canceled: true };
-
-    const data = rows.map((r) => ({
-      'Item Name': r.name,
-      Category: r.category || 'General',
-      Unit: r.unit,
-      'Purchase Rate': Number(r.purchase_price) || 0,
-      'Selling Rate': Number(r.selling_price) || 0,
-      'GST (%)': Number(r.gst_rate) || 0
-    }));
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(data);
-    XLSX.utils.book_append_sheet(wb, ws, 'Product Catalog');
-    XLSX.writeFile(wb, filePath);
-    return { canceled: false, filePath, count: rows.length };
-  });
-
-  ipcMain.handle('items:downloadTemplate', async (_event, mode) => {
-    requireAuth();
-    const isCatalog = mode === 'catalog';
-    const { canceled, filePath } = await dialog.showSaveDialog({
-      title: isCatalog ? 'Save Sample Product Catalog Template' : 'Save Sample Stock Import Template',
-      defaultPath: isCatalog ? 'sample-product-catalog-template.xlsx' : 'sample-stock-import-template.xlsx',
-      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
-    });
-
-    if (canceled || !filePath) return { canceled: true };
-
-    const sampleRows = isCatalog
-      ? [
-          { 'Item Name': 'PVC Pipe 1 Inch', Category: 'Pipes & Fittings', Unit: 'mtr', 'Purchase Rate': 45, 'Selling Rate': 65, 'GST (%)': 12 },
-          { 'Item Name': 'Hex Bolt 10mm', Category: 'Fasteners & Bolts', Unit: 'pcs', 'Purchase Rate': 4, 'Selling Rate': 7, 'GST (%)': 18 },
-          { 'Item Name': 'Copper Wire 1.5mm', Category: 'Electrical', Unit: 'mtr', 'Purchase Rate': 18, 'Selling Rate': 26, 'GST (%)': 18 }
-        ]
-      : [
-          { 'Item Name': 'PVC Pipe 1 Inch', 'Stock Qty': 120, 'Purchase Rate': 45, 'Selling Rate': 65 },
-          { 'Item Name': 'Hex Bolt 10mm', 'Stock Qty': 500, 'Purchase Rate': 4, 'Selling Rate': 7 }
-        ];
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(sampleRows);
-    XLSX.utils.book_append_sheet(wb, ws, isCatalog ? 'Catalog Template' : 'Stock Template');
-    XLSX.writeFile(wb, filePath);
-    return { canceled: false, filePath };
-  });
-
+  ipcMain.handle('items:restockHistory', (_event, itemId) => { requireAuth(); return itemId ? queryAll('SELECT * FROM restock_logs WHERE item_id = ? ORDER BY id DESC', [Number(itemId)]) : queryAll('SELECT * FROM restock_logs ORDER BY id DESC LIMIT 250'); });
+  ipcMain.handle('items:updatePricing', (_event, { id, purchasePrice, sellingPrice }) => { requireSuperAdmin(); db.run('UPDATE items SET purchase_price = ?, selling_price = ? WHERE id = ?', [Number(purchasePrice), Number(sellingPrice), Number(id)]); saveDatabase(); return { ok: true }; });
+  ipcMain.handle('items:deleteMany', (_event, ids) => { requireSuperAdmin(); db.run('BEGIN TRANSACTION'); try { (ids || []).forEach((id) => db.run('DELETE FROM items WHERE id = ?', [Number(id)])); db.run('COMMIT'); saveDatabase(); return { ok: true }; } catch (e) { db.run('ROLLBACK'); throw e; } });
+  ipcMain.handle('items:exportStockExcel', async () => { requireAuth(); const rows = queryAll('SELECT * FROM items WHERE stock_qty > 0 ORDER BY name ASC'); const { canceled, filePath } = await dialog.showSaveDialog({ title: 'Download Active Stock (Excel)', defaultPath: `active-stock-${new Date().toISOString().slice(0, 10)}.xlsx`, filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }] }); if (canceled || !filePath) return { canceled: true }; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((r) => ({ 'Item Name': r.name, Category: r.category, Unit: r.unit, 'Purchase Rate': r.purchase_price, 'Selling Rate': r.selling_price, 'GST (%)': r.gst_rate, 'Stock Qty': r.stock_qty, 'Last Restocked': r.last_restocked_at || '' }))), 'Active Stock'); XLSX.writeFile(wb, filePath); return { canceled: false, filePath, count: rows.length }; });
+  ipcMain.handle('items:exportCatalogExcel', async () => { requireAuth(); const rows = queryAll('SELECT * FROM items ORDER BY name ASC'); const { canceled, filePath } = await dialog.showSaveDialog({ title: 'Download All Catalog Items (Excel)', defaultPath: `product-catalog-${new Date().toISOString().slice(0, 10)}.xlsx`, filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }] }); if (canceled || !filePath) return { canceled: true }; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((r) => ({ 'Item Name': r.name, Category: r.category, Unit: r.unit, 'Purchase Rate': r.purchase_price, 'Selling Rate': r.selling_price, 'GST (%)': r.gst_rate }))), 'Product Catalog'); XLSX.writeFile(wb, filePath); return { canceled: false, filePath, count: rows.length }; });
+  ipcMain.handle('items:downloadTemplate', async (_event, mode) => { requireAuth(); const isCatalog = mode === 'catalog'; const { canceled, filePath } = await dialog.showSaveDialog({ title: isCatalog ? 'Save Sample Catalog Template' : 'Save Sample Stock Template', defaultPath: isCatalog ? 'sample-product-catalog-template.xlsx' : 'sample-stock-import-template.xlsx', filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }] }); if (canceled || !filePath) return { canceled: true }; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(isCatalog ? [{ 'Item Name': 'PVC Pipe 1 Inch', Category: 'Pipes & Fittings', Unit: 'mtr', 'Purchase Rate': 45, 'Selling Rate': 65, 'GST (%)': 12 }] : [{ 'Item Name': 'PVC Pipe 1 Inch', 'Stock Qty': 120, 'Purchase Rate': 45, 'Selling Rate': 65 }]), 'Template'); XLSX.writeFile(wb, filePath); return { canceled: false, filePath }; });
   ipcMain.handle('items:previewImport', async (_event, { mode, filePath: droppedPath }) => {
     requireAuth();
     let targetPath = droppedPath;
     if (!targetPath) {
-      const { canceled, filePaths } = await dialog.showOpenDialog({
-        title: mode === 'catalog' ? 'Select Product Catalog File' : 'Select Stock Update File',
-        properties: ['openFile'],
-        filters: [{ name: 'Excel & CSV Files', extensions: ['xlsx', 'xls', 'csv'] }]
-      });
-      if (canceled || !filePaths || filePaths.length === 0) {
-        return { canceled: true };
-      }
+      const { canceled, filePaths } = await dialog.showOpenDialog({ title: 'Select Spreadsheet', properties: ['openFile'], filters: [{ name: 'Excel & CSV', extensions: ['xlsx', 'xls', 'csv'] }] });
+      if (canceled || !filePaths?.length) return { canceled: true };
       targetPath = filePaths[0];
     }
-
     const rawRows = readSpreadsheetRows(targetPath);
-    if (rawRows.length === 0) {
-      throw new Error('The selected spreadsheet has no data rows.');
-    }
-
-    const existingItems = queryAll('SELECT * FROM items');
-    const existingByName = new Map(
-      existingItems.map((i) => [String(i.name).trim().toLowerCase(), i])
-    );
-
-    const seenInFile = new Set();
-    const reviewedRows = rawRows.map((raw, idx) => {
-      const excelRowNum = idx + 2;
-      const normalized = {};
-      Object.keys(raw).forEach((k) => {
-        normalized[k.trim().toLowerCase()] = raw[k];
-      });
-
-      const nameKey = Object.keys(normalized).find((k) => k.includes('name'));
-      const catKey = Object.keys(normalized).find((k) => k.includes('cat'));
-      const unitKey = Object.keys(normalized).find((k) => k.includes('unit'));
-      const pRateKey = Object.keys(normalized).find((k) => k.includes('purchase'));
-      const sRateKey = Object.keys(normalized).find((k) => k.includes('selling'));
-      const gstKey = Object.keys(normalized).find((k) => k.includes('gst') || k.includes('tax'));
-      const qtyKey = Object.keys(normalized).find((k) => k.includes('qty') || k.includes('stock'));
-
-      const itemName = nameKey ? String(normalized[nameKey] ?? '').trim() : '';
-      const category = catKey && String(normalized[catKey]).trim() ? String(normalized[catKey]).trim() : 'General';
-      const unit = unitKey && String(normalized[unitKey]).trim() ? String(normalized[unitKey]).trim() : 'pcs';
-
-      const rawPurchase = pRateKey !== undefined ? normalized[pRateKey] : '';
-      const rawSelling = sRateKey !== undefined ? normalized[sRateKey] : '';
-      const rawGst = gstKey !== undefined ? normalized[gstKey] : '';
-      const rawQty = qtyKey !== undefined ? normalized[qtyKey] : '';
-
-      const purchaseRate = rawPurchase !== '' ? Number(rawPurchase) : null;
-      const sellingRate = rawSelling !== '' ? Number(rawSelling) : null;
-      const gstRate = rawGst !== '' ? Number(rawGst) : 0;
-      const stockQty = rawQty !== '' ? Number(rawQty) : null;
-
+    const existingByName = new Map(queryAll('SELECT * FROM items').map((i) => [String(i.name).trim().toLowerCase(), i]));
+    const seen = new Set();
+    const rows = rawRows.map((raw, idx) => {
+      const norm = {}; Object.keys(raw).forEach((k) => { norm[k.trim().toLowerCase()] = raw[k]; });
+      const itemName = String(norm[Object.keys(norm).find((k) => k.includes('name')) || ''] ?? '').trim();
+      const category = String(norm[Object.keys(norm).find((k) => k.includes('cat')) || ''] || 'General').trim() || 'General';
+      const unit = String(norm[Object.keys(norm).find((k) => k.includes('unit')) || ''] || 'pcs').trim() || 'pcs';
+      const pRaw = norm[Object.keys(norm).find((k) => k.includes('purchase')) || ''];
+      const sRaw = norm[Object.keys(norm).find((k) => k.includes('selling')) || ''];
+      const gRaw = norm[Object.keys(norm).find((k) => k.includes('gst') || k.includes('tax')) || ''];
+      const qRaw = norm[Object.keys(norm).find((k) => k.includes('qty') || k.includes('stock')) || ''];
+      const purchaseRate = pRaw !== '' && pRaw !== undefined ? Number(pRaw) : null;
+      const sellingRate = sRaw !== '' && sRaw !== undefined ? Number(sRaw) : null;
+      const gstRate = gRaw !== '' && gRaw !== undefined ? Number(gRaw) : 0;
+      const stockQty = qRaw !== '' && qRaw !== undefined ? Number(qRaw) : null;
       const errors = [];
-
-      if (!itemName) {
-        errors.push('Item Name is missing.');
-      } else {
+      if (!itemName) errors.push('Item Name is missing.');
+      else {
         const lower = itemName.toLowerCase();
-        if (seenInFile.has(lower)) {
-          errors.push(`Duplicate "${itemName}" in uploaded file.`);
-        }
-        seenInFile.add(lower);
-
-        if (mode === 'catalog') {
-          if (existingByName.has(lower)) {
-            errors.push(`"${itemName}" already exists in Product Catalog.`);
-          }
-        } else if (!existingByName.has(lower)) {
-          errors.push(`"${itemName}" is missing in Product Catalog. Add it to Product Catalog first.`);
-        }
+        if (seen.has(lower)) errors.push(`Duplicate "${itemName}".`);
+        seen.add(lower);
+        if (mode === 'catalog' && existingByName.has(lower)) errors.push(`"${itemName}" already exists.`);
+        if (mode !== 'catalog' && !existingByName.has(lower)) errors.push(`"${itemName}" not in catalog.`);
       }
-
-      if (purchaseRate !== null && (!Number.isFinite(purchaseRate) || purchaseRate < 0)) {
-        errors.push('Invalid Purchase Rate.');
-      }
-      if (sellingRate !== null && (!Number.isFinite(sellingRate) || sellingRate < 0)) {
-        errors.push('Invalid Selling Rate.');
-      }
-      if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) {
-        errors.push('Invalid GST %.');
-      }
-
-      if (mode === 'stock') {
-        if (stockQty === null || !Number.isFinite(stockQty) || stockQty <= 0) {
-          errors.push('Stock Qty must be greater than 0.');
-        }
-      }
-
-      return {
-        rowNumber: excelRowNum,
-        itemName,
-        category,
-        unit,
-        purchaseRate,
-        sellingRate,
-        gstRate,
-        stockQty,
-        valid: errors.length === 0,
-        errors
-      };
+      if (mode === 'stock' && (!Number.isFinite(stockQty) || stockQty <= 0)) errors.push('Stock Qty must be > 0.');
+      return { rowNumber: idx + 2, itemName, category, unit, purchaseRate, sellingRate, gstRate, stockQty, valid: errors.length === 0, errors };
     });
-
-    return {
-      canceled: false,
-      fileName: path.basename(targetPath),
-      mode,
-      rows: reviewedRows,
-      validCount: reviewedRows.filter((r) => r.valid).length,
-      invalidCount: reviewedRows.filter((r) => !r.valid).length
-    };
+    return { canceled: false, fileName: path.basename(targetPath), mode, rows, validCount: rows.filter((r) => r.valid).length, invalidCount: rows.filter((r) => !r.valid).length };
   });
-
   ipcMain.handle('items:commitImport', (_event, { mode, validRows }) => {
     requireAuth();
-    const rows = Array.isArray(validRows) ? validRows : [];
-    if (rows.length === 0) {
-      throw new Error('There are no valid rows to import.');
-    }
-
-    const canEditRates = isAdminSession();
-    const nowStr = formatLocalTimestamp();
+    const canEditRates = isAdminSession(), nowStr = formatLocalTimestamp();
     let processedCount = 0;
-
     db.run('BEGIN TRANSACTION');
     try {
-      for (const r of rows) {
+      for (const r of validRows || []) {
         const cleanName = String(r.itemName || '').trim();
         if (!cleanName) continue;
-
         if (mode === 'catalog') {
-          const dup = queryAll('SELECT id FROM items WHERE LOWER(TRIM(name)) = LOWER(?)', [cleanName]);
-          if (dup.length > 0) continue;
-
-          const cat = String(r.category || 'General').trim() || 'General';
-          const unit = String(r.unit || 'pcs').trim() || 'pcs';
-          const pRate = r.purchaseRate !== null ? Number(r.purchaseRate) || 0 : 0;
-          const sRate = r.sellingRate !== null ? Number(r.sellingRate) || 0 : 0;
-          const gRate = normalizeGstRate(r.gstRate, 0);
-
-          db.run('INSERT OR IGNORE INTO categories (name) VALUES (?)', [cat]);
-          db.run(
-            `INSERT INTO items (name, category, unit, purchase_price, selling_price, gst_rate, stock_qty, last_restocked_at)
-             VALUES (?, ?, ?, ?, ?, ?, 0, NULL)`,
-            [cleanName, cat, unit, pRate, sRate, gRate]
-          );
+          if (queryAll('SELECT id FROM items WHERE LOWER(TRIM(name)) = LOWER(?)', [cleanName]).length) continue;
+          db.run('INSERT OR IGNORE INTO categories (name) VALUES (?)', [r.category || 'General']);
+          db.run('INSERT INTO items (name, category, unit, purchase_price, selling_price, gst_rate, stock_qty, last_restocked_at) VALUES (?, ?, ?, ?, ?, ?, 0, NULL)', [cleanName, r.category || 'General', r.unit || 'pcs', r.purchaseRate || 0, r.sellingRate || 0, normalizeGstRate(r.gstRate, 0)]);
           processedCount++;
         } else {
           const matches = queryAll('SELECT * FROM items WHERE LOWER(TRIM(name)) = LOWER(?)', [cleanName]);
-          if (matches.length === 0) continue;
-          const ex = matches[0];
-          const addQty = Number(r.stockQty) || 0;
+          if (!matches.length) continue;
+          const ex = matches[0], addQty = Number(r.stockQty) || 0;
           if (addQty <= 0) continue;
-
-          const pRate = canEditRates && r.purchaseRate !== null && Number(r.purchaseRate) > 0
-            ? Number(r.purchaseRate)
-            : Number(ex.purchase_price);
-          const sRate = canEditRates && r.sellingRate !== null && Number(r.selling_price) > 0
-            ? Number(r.selling_price)
-            : Number(ex.selling_price);
-
-          db.run(
-            `UPDATE items
-             SET stock_qty = ROUND(stock_qty + ?, 4),
-                 purchase_price = ?,
-                 selling_price = ?,
-                 last_restocked_at = ?
-             WHERE id = ?`,
-            [addQty, pRate, sRate, nowStr, ex.id]
-          );
-
-          db.run(
-            `INSERT INTO restock_logs (item_id, item_name, qty_added, purchase_price, note, restocked_by, restocked_at)
-             VALUES (?, ?, ?, ?, 'Bulk Excel Import', ?, ?)`,
-            [ex.id, ex.name, addQty, pRate, currentUser.username, nowStr]
-          );
+          const pRate = canEditRates && r.purchaseRate > 0 ? Number(r.purchaseRate) : Number(ex.purchase_price);
+          const sRate = canEditRates && r.sellingRate > 0 ? Number(r.selling_price) : Number(ex.selling_price);
+          db.run('UPDATE items SET stock_qty = ROUND(stock_qty + ?, 4), purchase_price = ?, selling_price = ?, last_restocked_at = ? WHERE id = ?', [addQty, pRate, sRate, nowStr, ex.id]);
+          db.run('INSERT INTO restock_logs (item_id, item_name, qty_added, purchase_price, note, restocked_by, restocked_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [ex.id, ex.name, addQty, pRate, 'Bulk Excel Import', currentUser.username, nowStr]);
           processedCount++;
         }
       }
-
-      db.run('COMMIT');
-      saveDatabase();
-      return { ok: true, processedCount };
-    } catch (err) {
-      db.run('ROLLBACK');
-      throw err;
-    }
+      db.run('COMMIT'); saveDatabase(); return { ok: true, processedCount };
+    } catch (e) { db.run('ROLLBACK'); throw e; }
   });
 
   // Bills & Quotations
-  ipcMain.handle('bills:list', () => {
-    requireAuth();
-    return queryAll('SELECT * FROM bills ORDER BY id DESC');
-  });
-
+  ipcMain.handle('bills:list', () => { requireAuth(); return queryAll('SELECT * FROM bills ORDER BY id DESC'); });
   ipcMain.handle('bills:getDetails', (_event, billId) => {
     requireAuth();
     const bills = queryAll('SELECT * FROM bills WHERE id = ?', [Number(billId)]);
-    if (bills.length === 0) {
-      throw new Error('Bill / Quotation was not found.');
-    }
-    const items = queryAll('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY id ASC', [Number(billId)]);
-    return { bill: bills[0], items };
+    if (!bills.length) throw new Error('Bill / Quotation was not found.');
+    return { bill: bills[0], items: queryAll('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY id ASC', [Number(billId)]) };
   });
-
   ipcMain.handle('bills:create', (_event, payload) => {
     requireAuth();
-    const rawMobile = String(payload.customer_mobile || '').trim();
-    const cleanMobile = normalizePhone(rawMobile);
-    const cleanEmail = String(payload.customer_email || '').trim();
-    const cleanAddress = String(payload.customer_address || '').trim();
+    const rawMobile = String(payload.customer_mobile || '').trim(), cleanMobile = normalizePhone(rawMobile);
+    const cleanEmail = String(payload.customer_email || '').trim(), cleanAddress = String(payload.customer_address || '').trim();
     const customerName = (payload.customer_name || 'Walk-in Customer').trim() || 'Walk-in Customer';
     const lines = Array.isArray(payload.lines) ? payload.lines : [];
-
-    const docType = payload.doc_type === 'quotation' ? 'quotation' : 'bill';
-    const isQuotation = docType === 'quotation';
-    const paymentMode = isQuotation
-      ? 'N/A'
-      : normalizePaymentMode(payload.payment_mode || 'CASH');
-    const gstEnabled = Boolean(payload.gst_enabled);
-    const gstTaxScope = payload.gst_tax_scope === 'per_item' ? 'per_item' : 'overall';
-    const fallbackOverallRate = gstEnabled
-      ? normalizeGstRate(payload.gst_rate, Number(getSetting('default_gst_rate', '18')) || 18)
-      : 0;
-    const hideStoreName = Boolean(payload.hide_store_name);
-    const shippingCharge = normalizeShippingCharge(payload.shipping_charge);
-
-    if (lines.length === 0) {
-      throw new Error(`Please add at least one item to the ${isQuotation ? 'quotation' : 'bill'}.`);
-    }
-    if (rawMobile && !isValidMobile(cleanMobile)) {
-      throw new Error('Please enter a valid 10-digit mobile number.');
-    }
-    if (cleanEmail && !isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address.');
-    }
+    const docType = payload.doc_type === 'quotation' ? 'quotation' : 'bill', isQuotation = docType === 'quotation';
+    const paymentMode = isQuotation ? 'N/A' : normalizePaymentMode(payload.payment_mode || 'CASH');
+    const gstEnabled = Boolean(payload.gst_enabled), gstTaxScope = payload.gst_tax_scope === 'per_item' ? 'per_item' : 'overall';
+    const fallbackOverallRate = gstEnabled ? normalizeGstRate(payload.gst_rate, Number(getSetting('default_gst_rate', '18')) || 18) : 0;
+    const hideStoreName = Boolean(payload.hide_store_name), shippingCharge = normalizeShippingCharge(payload.shipping_charge);
+    if (!lines.length) throw new Error(`Please add at least one item to the ${isQuotation ? 'quotation' : 'bill'}.`);
+    if (rawMobile && !isValidMobile(cleanMobile)) throw new Error('Please enter a valid 10-digit mobile number.');
+    if (cleanEmail && !isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.');
 
     const checkedLines = lines.map((line) => {
       const qty = Number(line.qty);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw new Error('Quantity must be greater than 0.');
-      }
       const rows = queryAll('SELECT * FROM items WHERE id = ?', [Number(line.item_id)]);
-      if (rows.length === 0) {
-        throw new Error('One of the selected items was not found.');
-      }
+      if (!rows.length) throw new Error('One of the selected items was not found.');
       const dbItem = rows[0];
-      if (!isQuotation && qty > Number(dbItem.stock_qty)) {
-        throw new Error(
-          `Only ${dbItem.stock_qty} ${dbItem.unit} of "${dbItem.name}" available in stock.`
-        );
-      }
+      if (!isQuotation && qty > Number(dbItem.stock_qty)) throw new Error(`Only ${dbItem.stock_qty} ${dbItem.unit} of "${dbItem.name}" available.`);
       const unitPrice = Number(dbItem.selling_price) || 0;
-      if (unitPrice <= 0) {
-        throw new Error(`Selling price for "${dbItem.name}" is ₹0.00. Set a valid selling price first.`);
-      }
       const grossLine = Number((qty * unitPrice).toFixed(2));
       const itemDisc = normalizeDiscount(line.disc_type, line.disc_value, grossLine);
       const lineTotal = Number(Math.max(0, grossLine - itemDisc.discount_amount).toFixed(2));
-
-      const itemMasterGst = Number(dbItem.gst_rate) || 0;
-      const lineGstRate = gstEnabled
-        ? (gstTaxScope === 'per_item'
-          ? normalizeGstRate(line.gst_rate !== undefined ? line.gst_rate : itemMasterGst, itemMasterGst)
-          : fallbackOverallRate)
-        : 0;
-
-      return {
-        item_id: dbItem.id,
-        item_name: dbItem.name,
-        qty,
-        unit_price: unitPrice,
-        gross_line: grossLine,
-        disc_type: itemDisc.disc_type,
-        disc_value: itemDisc.disc_value,
-        discount_amount: itemDisc.discount_amount,
-        gst_rate: lineGstRate,
-        line_total: lineTotal
-      };
+      const lineGstRate = gstEnabled ? (gstTaxScope === 'per_item' ? normalizeGstRate(line.gst_rate, dbItem.gst_rate) : fallbackOverallRate) : 0;
+      return { item_id: dbItem.id, item_name: dbItem.name, qty, unit_price: unitPrice, gross_line: grossLine, disc_type: itemDisc.disc_type, disc_value: itemDisc.disc_value, discount_amount: itemDisc.discount_amount, gst_rate: lineGstRate, line_total: lineTotal };
     });
 
-    const grossTotal = Number(
-      checkedLines.reduce((sum, l) => sum + l.gross_line, 0).toFixed(2)
-    );
-    const itemDiscountSum = Number(
-      checkedLines.reduce((sum, l) => sum + l.discount_amount, 0).toFixed(2)
-    );
-    const subtotal = Number(
-      checkedLines.reduce((sum, l) => sum + l.line_total, 0).toFixed(2)
-    );
-    const overallDisc = normalizeDiscount(
-      payload.discount_type,
-      payload.discount_value,
-      subtotal
-    );
+    const grossTotal = Number(checkedLines.reduce((s, l) => s + l.gross_line, 0).toFixed(2));
+    const itemDiscountSum = Number(checkedLines.reduce((s, l) => s + l.discount_amount, 0).toFixed(2));
+    const subtotal = Number(checkedLines.reduce((s, l) => s + l.line_total, 0).toFixed(2));
+    const overallDisc = normalizeDiscount(payload.discount_type, payload.discount_value, subtotal);
     const totalDiscountAmount = Number((itemDiscountSum + overallDisc.discount_amount).toFixed(2));
     const afterDiscount = Number(Math.max(0, subtotal - overallDisc.discount_amount).toFixed(2));
-
-    const slabCalc = computeGstSlabBreakdown(
-      checkedLines.map((l) => ({
-        line_total: l.line_total,
-        gst_rate: gstTaxScope === 'per_item' ? l.gst_rate : fallbackOverallRate
-      })),
-      payload.discount_type,
-      payload.discount_value,
-      gstEnabled,
-      fallbackOverallRate
-    );
-
+    const slabCalc = computeGstSlabBreakdown(checkedLines.map((l) => ({ line_total: l.line_total, gst_rate: gstTaxScope === 'per_item' ? l.gst_rate : fallbackOverallRate })), payload.discount_type, payload.discount_value, gstEnabled, fallbackOverallRate);
     const linesWithGstAmt = checkedLines.map((l) => {
-      if (!gstEnabled) {
-        return { ...l, gst_rate: 0, gst_amount: 0 };
-      }
+      if (!gstEnabled) return { ...l, gst_rate: 0, gst_amount: 0 };
       const allocDisc = subtotal > 0 ? (l.line_total / subtotal) * overallDisc.discount_amount : 0;
-      const taxableLine = Math.max(0, l.line_total - allocDisc);
-      const gstAmt = Number(((taxableLine * l.gst_rate) / 100).toFixed(2));
-      return { ...l, gst_amount: gstAmt };
+      return { ...l, gst_amount: Number(((Math.max(0, l.line_total - allocDisc) * l.gst_rate) / 100).toFixed(2)) };
     });
-
-    const gstAmount = slabCalc.gstAmount;
-    const grandTotal = Number((afterDiscount + shippingCharge + gstAmount).toFixed(2));
-
-    if (grandTotal <= 0) {
-      throw new Error('Final amount cannot be ₹0.00.');
-    }
-
+    const grandTotal = Number((afterDiscount + shippingCharge + slabCalc.gstAmount).toFixed(2));
     const nowStr = formatLocalTimestamp();
 
     db.run('BEGIN TRANSACTION');
     try {
       if (cleanMobile) {
         const existingCust = queryAll('SELECT id FROM customers WHERE mobile = ?', [cleanMobile]);
-        if (existingCust.length > 0) {
-          db.run(
-            `UPDATE customers
-             SET name = ?,
-                 email = CASE WHEN ? != '' THEN ? ELSE email END,
-                 address = CASE WHEN ? != '' THEN ? ELSE address END
-             WHERE id = ?`,
-            [customerName, cleanEmail, cleanEmail, cleanAddress, cleanAddress, existingCust[0].id]
-          );
-        } else if (String(payload.customer_name || '').trim()) {
-          db.run(
-            `INSERT INTO customers (name, mobile, email, address)
-             VALUES (?, ?, ?, ?)`,
-            [customerName, cleanMobile, cleanEmail, cleanAddress]
-          );
-        }
+        if (existingCust.length) db.run(`UPDATE customers SET name = ?, email = CASE WHEN ? != '' THEN ? ELSE email END, address = CASE WHEN ? != '' THEN ? ELSE address END WHERE id = ?`, [customerName, cleanEmail, cleanEmail, cleanAddress, cleanAddress, existingCust[0].id]);
+        else if (String(payload.customer_name || '').trim()) db.run('INSERT INTO customers (name, mobile, email, address) VALUES (?, ?, ?, ?)', [customerName, cleanMobile, cleanEmail, cleanAddress]);
       }
-
-      db.run(
-        `INSERT INTO bills
-          (doc_type, payment_mode, customer_name, customer_mobile, customer_email, customer_address, gross_total, subtotal, discount_type, discount_value, discount_amount, total_discount_amount, shipping_charge, gst_enabled, gst_mode, gst_rate, gst_amount, gst_slabs_json, hide_store_name, grand_total, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          docType,
-          paymentMode,
-          customerName,
-          cleanMobile,
-          cleanEmail,
-          cleanAddress,
-          grossTotal,
-          subtotal,
-          overallDisc.disc_type,
-          overallDisc.disc_value,
-          overallDisc.discount_amount,
-          totalDiscountAmount,
-          shippingCharge,
-          gstEnabled ? 1 : 0,
-          slabCalc.gstMode,
-          slabCalc.gstRate,
-          gstAmount,
-          JSON.stringify(slabCalc.slabs),
-          hideStoreName ? 1 : 0,
-          grandTotal,
-          currentUser.username,
-          nowStr
-        ]
-      );
-      const billIdRows = queryAll('SELECT last_insert_rowid() AS id');
-      const billId = billIdRows[0].id;
-
+      db.run(`INSERT INTO bills (doc_type, payment_mode, customer_name, customer_mobile, customer_email, customer_address, gross_total, subtotal, discount_type, discount_value, discount_amount, total_discount_amount, shipping_charge, gst_enabled, gst_mode, gst_rate, gst_amount, gst_slabs_json, hide_store_name, grand_total, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [docType, paymentMode, customerName, cleanMobile, cleanEmail, cleanAddress, grossTotal, subtotal, overallDisc.disc_type, overallDisc.disc_value, overallDisc.discount_amount, totalDiscountAmount, shippingCharge, gstEnabled ? 1 : 0, slabCalc.gstMode, slabCalc.gstRate, slabCalc.gstAmount, JSON.stringify(slabCalc.slabs), hideStoreName ? 1 : 0, grandTotal, currentUser.username, nowStr]);
+      const billId = queryAll('SELECT last_insert_rowid() AS id')[0].id;
       for (const l of linesWithGstAmt) {
-        db.run(
-          `INSERT INTO bill_items
-            (bill_id, item_id, item_name, qty, unit_price, discount_type, discount_value, discount_amount, gst_rate, gst_amount, line_total)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            billId,
-            l.item_id,
-            l.item_name,
-            l.qty,
-            l.unit_price,
-            l.disc_type,
-            l.disc_value,
-            l.discount_amount,
-            l.gst_rate,
-            l.gst_amount,
-            l.line_total
-          ]
-        );
-        if (!isQuotation) {
-          db.run(
-            'UPDATE items SET stock_qty = ROUND(stock_qty - ?, 4) WHERE id = ?',
-            [l.qty, l.item_id]
-          );
-        }
+        db.run('INSERT INTO bill_items (bill_id, item_id, item_name, qty, unit_price, discount_type, discount_value, discount_amount, gst_rate, gst_amount, line_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [billId, l.item_id, l.item_name, l.qty, l.unit_price, l.disc_type, l.disc_value, l.discount_amount, l.gst_rate, l.gst_amount, l.line_total]);
+        if (!isQuotation) db.run('UPDATE items SET stock_qty = ROUND(stock_qty - ?, 4) WHERE id = ?', [l.qty, l.item_id]);
       }
-
-      db.run('COMMIT');
-      saveDatabase();
-      return {
-        billId,
-        docType,
-        paymentMode,
-        grossTotal,
-        subtotal,
-        itemDiscountSum,
-        billDiscountAmount: overallDisc.discount_amount,
-        totalDiscountAmount,
-        shippingCharge,
-        gstEnabled,
-        gstMode: slabCalc.gstMode,
-        gstRate: slabCalc.gstRate,
-        gstAmount,
-        slabs: slabCalc.slabs,
-        hideStoreName,
-        grandTotal
-      };
-    } catch (err) {
-      db.run('ROLLBACK');
-      throw err;
-    }
+      db.run('COMMIT'); saveDatabase();
+      return { billId, grandTotal };
+    } catch (e) { db.run('ROLLBACK'); throw e; }
   });
 
   ipcMain.handle('bills:deleteMany', (_event, billIds) => {
     requireSuperAdmin();
-    const list = Array.isArray(billIds) ? billIds.map(Number).filter(Boolean) : [];
-    if (list.length === 0) {
-      throw new Error('Select at least one record to remove.');
-    }
-
     db.run('BEGIN TRANSACTION');
     try {
-      for (const id of list) {
+      for (const id of (billIds || []).map(Number).filter(Boolean)) {
         const billRows = queryAll('SELECT doc_type FROM bills WHERE id = ?', [id]);
-        const isQuotation = billRows.length > 0 && String(billRows[0].doc_type || 'bill') === 'quotation';
-        if (!isQuotation) {
-          const lineRows = queryAll('SELECT item_id, qty FROM bill_items WHERE bill_id = ?', [id]);
-          for (const line of lineRows) {
-            db.run(
-              'UPDATE items SET stock_qty = ROUND(stock_qty + ?, 4) WHERE id = ?',
-              [Number(line.qty), Number(line.item_id)]
-            );
-          }
+        if (!billRows.length || String(billRows[0].doc_type || 'bill') !== 'quotation') {
+          queryAll('SELECT item_id, qty FROM bill_items WHERE bill_id = ?', [id]).forEach((line) => db.run('UPDATE items SET stock_qty = ROUND(stock_qty + ?, 4) WHERE id = ?', [Number(line.qty), Number(line.item_id)]));
         }
         db.run('DELETE FROM bill_items WHERE bill_id = ?', [id]);
         db.run('DELETE FROM bills WHERE id = ?', [id]);
       }
-      db.run('COMMIT');
-      saveDatabase();
-      return { ok: true, deletedCount: list.length };
-    } catch (err) {
-      db.run('ROLLBACK');
-      throw err;
-    }
+      db.run('COMMIT'); saveDatabase(); return { ok: true };
+    } catch (e) { db.run('ROLLBACK'); throw e; }
   });
 
   ipcMain.handle('bills:exportCsv', async () => {
     requireSuperAdmin();
-    const rows = queryAll(`
-      SELECT
-        b.id AS bill_id,
-        COALESCE(b.doc_type, 'bill') AS doc_type,
-        COALESCE(b.payment_mode, 'CASH') AS payment_mode,
-        b.created_at,
-        b.customer_name,
-        b.customer_mobile,
-        b.customer_email,
-        b.created_by,
-        bi.item_name,
-        bi.qty,
-        bi.unit_price,
-        bi.discount_amount AS item_discount,
-        bi.line_total,
-        bi.gst_rate AS item_gst_rate,
-        bi.gst_amount AS item_gst_amount,
-        b.gross_total,
-        b.subtotal,
-        b.discount_amount AS bill_discount,
-        b.total_discount_amount,
-        b.shipping_charge,
-        b.gst_enabled,
-        b.gst_rate,
-        b.gst_amount,
-        b.hide_store_name,
-        b.grand_total
-      FROM bills b
-      LEFT JOIN bill_items bi ON bi.bill_id = b.id
-      ORDER BY b.id DESC, bi.id ASC
-    `);
-
-    const today = new Date().toISOString().slice(0, 10);
-    const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Download All Bills & Quotations (CSV)',
-      defaultPath: `all-bills-${today}.csv`,
-      filters: [{ name: 'CSV Spreadsheet', extensions: ['csv'] }]
-    });
-
-    if (canceled || !filePath) {
-      return { canceled: true };
-    }
-
-    const headers = [
-      'Record ID',
-      'Type',
-      'Paid Through',
-      'Date',
-      'Customer Name',
-      'Mobile',
-      'Email',
-      'Created By',
-      'Item Name',
-      'Qty',
-      'Unit Price',
-      'Item Discount (₹)',
-      'Net Line Total (₹)',
-      'Item GST (%)',
-      'Item GST Amt (₹)',
-      'Original Total (₹)',
-      'Overall Discount (₹)',
-      'Total Discount Saved (₹)',
-      'Shipping & Packaging (₹)',
-      'GST Enabled',
-      'Total GST Amt (₹)',
-      'Store Name Hidden',
-      'Final Amount (₹)'
-    ];
-
-    const escapeCsv = (val) => {
-      const str = val === null || val === undefined ? '' : String(val);
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-
-    const csvLines = [
-      headers.map(escapeCsv).join(','),
-      ...rows.map((r) =>
-        [
-          r.bill_id,
-          r.doc_type === 'quotation' ? 'Quotation' : 'Bill',
-          r.payment_mode || 'CASH',
-          r.created_at,
-          r.customer_name,
-          r.customer_mobile || '',
-          r.customer_email || '',
-          r.created_by,
-          r.item_name,
-          r.qty,
-          r.unit_price,
-          r.item_discount ?? 0,
-          r.line_total,
-          r.item_gst_rate ?? 0,
-          r.item_gst_amount ?? 0,
-          r.gross_total ?? r.grand_total,
-          r.bill_discount ?? 0,
-          r.total_discount_amount ?? r.bill_discount ?? 0,
-          r.shipping_charge ?? 0,
-          r.gst_enabled ? 'Yes' : 'No',
-          r.gst_amount ?? 0,
-          r.hide_store_name ? 'Yes' : 'No',
-          r.grand_total
-        ]
-          .map(escapeCsv)
-          .join(',')
-      )
-    ];
-
-    fs.writeFileSync(filePath, '\uFEFF' + csvLines.join('\r\n'), 'utf8');
+    const rows = queryAll(`SELECT b.id AS bill_id, COALESCE(b.doc_type, 'bill') AS doc_type, COALESCE(b.payment_mode, 'CASH') AS payment_mode, b.created_at, b.customer_name, b.customer_mobile, b.customer_email, b.created_by, bi.item_name, bi.qty, bi.unit_price, bi.discount_amount AS item_discount, bi.line_total, bi.gst_rate AS item_gst_rate, bi.gst_amount AS item_gst_amount, b.gross_total, b.discount_amount AS bill_discount, b.total_discount_amount, b.shipping_charge, b.gst_enabled, b.gst_amount, b.hide_store_name, b.grand_total FROM bills b LEFT JOIN bill_items bi ON bi.bill_id = b.id ORDER BY b.id DESC, bi.id ASC`);
+    const { canceled, filePath } = await dialog.showSaveDialog({ title: 'Download All Bills & Quotations (CSV)', defaultPath: `all-bills-${new Date().toISOString().slice(0, 10)}.csv`, filters: [{ name: 'CSV Spreadsheet', extensions: ['csv'] }] });
+    if (canceled || !filePath) return { canceled: true };
+    const headers = ['Record ID', 'Type', 'Paid Through', 'Date', 'Customer Name', 'Mobile', 'Email', 'Created By', 'Item Name', 'Qty', 'Unit Price', 'Item Discount (₹)', 'Net Line Total (₹)', 'Item GST (%)', 'Item GST Amt (₹)', 'Original Total (₹)', 'Overall Discount (₹)', 'Total Discount Saved (₹)', 'Shipping & Packaging (₹)', 'GST Enabled', 'Total GST Amt (₹)', 'Store Name Hidden', 'Final Amount (₹)'];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [headers.map(esc).join(','), ...rows.map((r) => [r.bill_id, r.doc_type === 'quotation' ? 'Quotation' : 'Bill', r.payment_mode, r.created_at, r.customer_name, r.customer_mobile, r.customer_email, r.created_by, r.item_name, r.qty, r.unit_price, r.item_discount ?? 0, r.line_total, r.item_gst_rate ?? 0, r.item_gst_amount ?? 0, r.gross_total ?? r.grand_total, r.bill_discount ?? 0, r.total_discount_amount ?? 0, r.shipping_charge ?? 0, r.gst_enabled ? 'Yes' : 'No', r.gst_amount ?? 0, r.hide_store_name ? 'Yes' : 'No', r.grand_total].map(esc).join(','))];
+    fs.writeFileSync(filePath, '\uFEFF' + lines.join('\r\n'), 'utf8');
     return { canceled: false, filePath, count: rows.length };
   });
 
   ipcMain.handle('bills:shareWhatsappWithPdf', async (_event, billId) => {
     requireAuth();
-    const online = await checkInternetAccess();
-    if (!online) {
-      throw new Error('No internet connection. Please connect to the internet to share on WhatsApp.');
-    }
-
+    if (!(await checkInternetAccess())) throw new Error('No internet connection. Please connect to the internet to share on WhatsApp.');
     const bills = queryAll('SELECT * FROM bills WHERE id = ?', [Number(billId)]);
-    if (bills.length === 0) throw new Error('Record was not found.');
+    if (!bills.length) throw new Error('Record was not found.');
     const bill = bills[0];
-
-    if (!isValidMobile(bill.customer_mobile)) {
-      throw new Error('Customer does not have a valid 10-digit mobile number.');
-    }
+    if (!isValidMobile(bill.customer_mobile)) throw new Error('Customer does not have a valid 10-digit mobile number.');
 
     const items = queryAll('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY id ASC', [Number(billId)]);
     const config = {
@@ -3209,7 +2175,6 @@ app.whenReady().then(async () => {
       : `(Total: ₹${Number(bill.grand_total).toFixed(2)} • Paid via ${bill.payment_mode || 'CASH'})`;
     const greeting = `Hello ${bill.customer_name}, please find your ${docWord} ${amountPart} PDF attached.\nRegards, ${senderLabel}`;
 
-    // 1. Copy the actual PDF file to the Windows clipboard so Ctrl+V attaches it directly
     await new Promise((resolve) => {
       execFile(
         'powershell.exe',
@@ -3218,36 +2183,23 @@ app.whenReady().then(async () => {
       );
     });
 
-    // 2. Launch WhatsApp Desktop app directly (skips the slow browser redirect page)
     const desktopUrl = `whatsapp://send?phone=${waPhone}&text=${encodeURIComponent(greeting)}`;
     try {
       await shell.openExternal(desktopUrl);
+      return { ok: true, target: 'desktop', pdfPath, recipient: normalizePhone(bill.customer_mobile) };
     } catch (_err) {
-      // Fallback to browser only if WhatsApp Desktop is not installed
-      await shell.openExternal(`https://wa.me/${waPhone}?text=${encodeURIComponent(greeting)}`);
+      await shell.openExternal(`https://web.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(greeting)}`);
+      return { ok: true, target: 'web', pdfPath, recipient: normalizePhone(bill.customer_mobile) };
     }
-
-    return {
-      ok: true,
-      pdfPath,
-      recipient: normalizePhone(bill.customer_mobile)
-    };
   });
 
   ipcMain.handle('bills:sendEmailPdfDirect', async (_event, billId) => {
     requireAuth();
-    const online = await checkInternetAccess();
-    if (!online) {
-      throw new Error('No internet connection. Please connect to the internet to email the PDF.');
-    }
-
+    if (!(await checkInternetAccess())) throw new Error('No internet connection. Please connect to the internet to email the PDF.');
     const bills = queryAll('SELECT * FROM bills WHERE id = ?', [Number(billId)]);
-    if (bills.length === 0) throw new Error('Record was not found.');
+    if (!bills.length) throw new Error('Record was not found.');
     const bill = bills[0];
-
-    if (!isValidEmail(bill.customer_email)) {
-      throw new Error('Customer does not have a valid email ID.');
-    }
+    if (!isValidEmail(bill.customer_email)) throw new Error('Customer does not have a valid email ID.');
 
     const config = {
       shop_name: getSetting('shop_name', 'Hardware Store'),
@@ -3258,97 +2210,50 @@ app.whenReady().then(async () => {
       payment_qr_data: getSetting('payment_qr_data', '')
     };
     const appPassword = getSetting('sender_email_app_pass', '').trim();
-
     if (!isValidEmail(config.sender_email) || !appPassword) {
       throw new Error('Configure Store Gmail ID and 16-character Gmail App Password in Manage > Sender Setup first.');
     }
 
     const items = queryAll('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY id ASC', [Number(billId)]);
     const pdfPath = await buildBillPdfFile(bill, items, config);
-
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: config.sender_email,
-        pass: appPassword
-      }
-    });
-
+    const transporter = nodemailer.createTransport({ service: 'gmail', auth: { user: config.sender_email, pass: appPassword } });
     const isQuotation = String(bill.doc_type || 'bill') === 'quotation';
     const hideStoreName = Boolean(Number(bill.hide_store_name));
     const displaySender = hideStoreName ? 'Quotation Desk' : config.shop_name;
     const docLabel = isQuotation ? `Quotation #${bill.id}` : `Bill #${bill.id}`;
-    const pdfFileName = isQuotation ? `Quotation-${bill.id}.pdf` : `Bill-${bill.id}.pdf`;
-    const greetingText = isQuotation
-      ? `Please find attached ${docLabel} (Amount: ₹${Number(bill.grand_total).toFixed(2)}) in PDF format.`
-      : `Please find attached ${docLabel} (Amount: ₹${Number(bill.grand_total).toFixed(2)}, Mode: ${bill.payment_mode || 'CASH'}) in PDF format. \n\nWarm regards,\n${displaySender}`;
 
     await transporter.sendMail({
       from: `"${displaySender}" <${config.sender_email}>`,
       to: bill.customer_email,
       subject: `${docLabel} - ${displaySender}`,
-      text: greetingText,
-      attachments: [
-        {
-          filename: pdfFileName,
-          path: pdfPath
-        }
-      ]
+      text: isQuotation
+        ? `Please find attached ${docLabel} (Amount: ₹${Number(bill.grand_total).toFixed(2)}) in PDF format.`
+        : `Please find attached ${docLabel} (Amount: ₹${Number(bill.grand_total).toFixed(2)}, Mode: ${bill.payment_mode || 'CASH'}) in PDF format.\n\nWarm regards,\n${displaySender}`,
+      attachments: [{ filename: `${isQuotation ? 'Quotation' : 'Bill'}-${bill.id}.pdf`, path: pdfPath }]
     });
-
-    return {
-      ok: true,
-      recipient: bill.customer_email
-    };
+    return { ok: true, recipient: bill.customer_email };
   });
 
   ipcMain.handle('db:backup', async () => {
     requireSuperAdmin();
     saveDatabase();
-    const today = new Date().toISOString().slice(0, 10);
-    const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Save Database Backup (Pen Drive or Google Drive Folder)',
-      defaultPath: `hardware-store-backup-${today}.db`,
-      filters: [{ name: 'SQLite Database', extensions: ['db'] }]
-    });
-
-    if (canceled || !filePath) {
-      return { canceled: true };
-    }
-
+    const { canceled, filePath } = await dialog.showSaveDialog({ title: 'Save Database Backup', defaultPath: `hardware-store-backup-${new Date().toISOString().slice(0, 10)}.db`, filters: [{ name: 'SQLite Database', extensions: ['db'] }] });
+    if (canceled || !filePath) return { canceled: true };
     fs.copyFileSync(dbPath, filePath);
     return { canceled: false, filePath };
   });
 
   ipcMain.handle('db:restore', async () => {
     requireSuperAdmin();
-    const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Select Backup Database File to Restore',
-      properties: ['openFile'],
-      filters: [{ name: 'SQLite Database', extensions: ['db'] }]
-    });
-
-    if (canceled || !filePaths || filePaths.length === 0) {
-      return { canceled: true };
-    }
-
-    const selectedPath = filePaths[0];
-    const buffer = fs.readFileSync(selectedPath);
-    const candidateDb = new SQL.Database(buffer);
-
-    const check = candidateDb.exec(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='items'"
-    );
-    if (!check.length || !check[0].values.length) {
+    const { canceled, filePaths } = await dialog.showOpenDialog({ title: 'Select Backup Database File to Restore', properties: ['openFile'], filters: [{ name: 'SQLite Database', extensions: ['db'] }] });
+    if (canceled || !filePaths?.length) return { canceled: true };
+    const candidateDb = new SQL.Database(fs.readFileSync(filePaths[0]));
+    if (!candidateDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='items'").length) {
       candidateDb.close();
       throw new Error('The selected file is not a valid Hardware Store backup.');
     }
-
-    db.close();
-    db = candidateDb;
-    ensureSchemaAndSeed();
-    saveDatabase();
-    return { canceled: false, filePath: selectedPath };
+    db.close(); db = candidateDb; ensureSchemaAndSeed(); saveDatabase();
+    return { canceled: false, filePath: filePaths[0] };
   });
 
   createWindow();
@@ -3360,7 +2265,6 @@ app.whenReady().then(async () => {
     broadcastWaStatus();
     waLastError = '';
     waManualLogout = false;
-
     try {
       const authDir = getWaAuthDir();
       if (forceFreshQr && fs.existsSync(authDir)) {
@@ -3369,197 +2273,47 @@ app.whenReady().then(async () => {
         waUserJid = '';
       }
       fs.mkdirSync(authDir, { recursive: true });
-
-      const {
-        default: makeWASocket,
-        useMultiFileAuthState,
-        fetchLatestBaileysVersion
-      } = await getBaileys();
-
+      const { default: makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion } = await getBaileys();
       const { state, saveCreds } = await useMultiFileAuthState(authDir);
       let version;
-      try {
-        const vRes = await fetchLatestBaileysVersion();
-        version = vRes.version;
-      } catch (_vErr) {
-        version = undefined;
-      }
-
-      if (waSock) {
-        try { waSock.end(undefined); } catch (_e) {}
-        waSock = null;
-      }
-
-      const sock = makeWASocket({
-        auth: state,
-        ...(version ? { version } : {}),
-        logger: pino({ level: 'silent' }),
-        printQRInTerminal: false,
-        browser: ['Hardware Store POS', 'Desktop', '1.0.0']
-      });
-
+      try { version = (await fetchLatestBaileysVersion()).version; } catch (_v) { version = undefined; }
+      if (waSock) { try { waSock.end(undefined); } catch (_e) {} waSock = null; }
+      const sock = makeWASocket({ auth: state, ...(version ? { version } : {}), logger: pino({ level: 'silent' }), printQRInTerminal: false, browser: ['Hardware Store POS', 'Desktop', '1.0.0'] });
       waSock = sock;
       sock.ev.on('creds.update', saveCreds);
-
       sock.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
-
-        if (qr) {
-          waConnected = false;
-          try {
-            waLatestQrDataUrl = await QRCode.toDataURL(qr, { width: 220, margin: 1 });
-            broadcastWaStatus();
-          } catch (_qrErr) {
-            waLatestQrDataUrl = '';
-          }
-        }
-
-        if (connection === 'open') {       
-          waConnected = true;
-          waConnecting = false;
-          waLatestQrDataUrl = '';
-          waLastError = '';
-          waUserJid = sock.user?.id || '';
-          broadcastWaStatus();
-        } else if (connection === 'close') {
-          waConnected = false;
-          waConnecting = false;
-
+        if (qr) { waConnected = false; try { waLatestQrDataUrl = await QRCode.toDataURL(qr, { width: 220, margin: 1 }); broadcastWaStatus(); } catch (_q) { waLatestQrDataUrl = ''; } }
+        if (connection === 'open') { waConnected = true; waConnecting = false; waLatestQrDataUrl = ''; waLastError = ''; waUserJid = sock.user?.id || ''; broadcastWaStatus(); }
+        else if (connection === 'close') {
+          waConnected = false; waConnecting = false;
           const statusCode = lastDisconnect?.error?.output?.statusCode;
           const { DisconnectReason } = await getBaileys();
-          const loggedOut = statusCode === DisconnectReason.loggedOut || waManualLogout;
-
-          if (loggedOut) {
-            waUserJid = '';
-            waLatestQrDataUrl = '';
-            if (fs.existsSync(authDir)) {
-              fs.rmSync(authDir, { recursive: true, force: true });
-            }
+          if (statusCode === DisconnectReason.loggedOut || waManualLogout) {
+            waUserJid = ''; waLatestQrDataUrl = '';
+            if (fs.existsSync(authDir)) fs.rmSync(authDir, { recursive: true, force: true });
           } else {
             waLastError = lastDisconnect?.error?.message || 'WhatsApp connection closed';
-            setTimeout(() => {
-              if (!waManualLogout && !waConnected) {
-                initWhatsAppBaileys(false).catch(() => {});
-              }
-            }, 2500);
+            setTimeout(() => { if (!waManualLogout && !waConnected) initWhatsAppBaileys(false).catch(() => {}); }, 2500);
           }
           broadcastWaStatus();
         }
       });
     } catch (err) {
+      waConnecting = false; waConnected = false; waLastError = err.message || 'Failed to start WhatsApp client';
       broadcastWaStatus();
-      waConnecting = false;
-      waConnected = false;
-      waLastError = err.message || 'Failed to start WhatsApp client';
     }
-
     return getWaStatusPayload();
   }
 
   async function resetWhatsAppLoginForChange() {
-    waManualLogout = true;
-    waConnected = false;
-    waConnecting = false;
-    waUserJid = '';
-    waLatestQrDataUrl = '';
-    waLastError = '';
+    waManualLogout = true; waConnected = false; waConnecting = false; waUserJid = ''; waLatestQrDataUrl = ''; waLastError = '';
     broadcastWaStatus();
-
-    if (waSock) {
-      try {
-        await waSock.logout();
-      } catch (_e) {
-        try { waSock.end(undefined); } catch (_e2) { }
-      }
-      waSock = null;
-    }
-
-    // Give the old socket a moment to fully close before wiping auth & opening a new one
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
+    if (waSock) { try { await waSock.logout(); } catch (_e) { try { waSock.end(undefined); } catch (_e2) {} } waSock = null; }
+    await new Promise((r) => setTimeout(r, 1500));
     const authDir = getWaAuthDir();
-    if (fs.existsSync(authDir)) {
-      fs.rmSync(authDir, { recursive: true, force: true });
-    }
-
+    if (fs.existsSync(authDir)) fs.rmSync(authDir, { recursive: true, force: true });
     return await initWhatsAppBaileys(true);
-  }
-
-  async function uploadBillPdfToDriveAndGetLink(pdfPath, fileName) {
-    const accessToken = await getGoogleDriveAccessToken();
-    const { folderId } = await getOrCreateGoogleDriveBackupFolder(accessToken);
-    const fileBuffer = fs.readFileSync(pdfPath);
-    const boundary = '----HardwareBillPdfBoundary' + Date.now();
-
-    const metadata = {
-      name: fileName,
-      mimeType: 'application/pdf',
-      ...(folderId ? { parents: [folderId] } : {})
-    };
-
-    const part1 =
-      `--${boundary}\r\n` +
-      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
-      `${JSON.stringify(metadata)}\r\n`;
-    const part2 =
-      `--${boundary}\r\n` +
-      `Content-Type: application/pdf\r\n\r\n`;
-    const part3 = `\r\n--${boundary}--\r\n`;
-
-    const bodyBuf = Buffer.concat([
-      Buffer.from(part1, 'utf8'),
-      Buffer.from(part2, 'utf8'),
-      fileBuffer,
-      Buffer.from(part3, 'utf8')
-    ]);
-
-    const created = await new Promise((resolve, reject) => {
-      const req = https.request(
-        {
-          hostname: 'www.googleapis.com',
-          path: '/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink',
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': `multipart/related; boundary=${boundary}`,
-            'Content-Length': bodyBuf.length
-          }
-        },
-        (res) => {
-          let raw = '';
-          res.on('data', (c) => { raw += c; });
-          res.on('end', () => {
-            try {
-              const parsed = raw ? JSON.parse(raw) : {};
-              if (res.statusCode >= 200 && res.statusCode < 300) resolve(parsed);
-              else reject(new Error(parsed.error?.message || `Drive upload failed (${res.statusCode})`));
-            } catch (e) {
-              reject(e);
-            }
-          });
-        }
-      );
-      req.on('error', reject);
-      req.write(bodyBuf);
-      req.end();
-    });
-
-    if (!created.id) throw new Error('Google Drive did not return a file ID.');
-
-    await httpsJsonRequest(
-      {
-        hostname: 'www.googleapis.com',
-        path: `/drive/v3/files/${encodeURIComponent(created.id)}/permissions`,
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json'
-        }
-      },
-      JSON.stringify({ role: 'reader', type: 'anyone' })
-    );
-
-    return created.webViewLink || `https://drive.google.com/file/d/${created.id}/view?usp=sharing`;
   }
 
   ipcMain.handle('wa:getStatus', async () => {
@@ -3570,31 +2324,20 @@ app.whenReady().then(async () => {
     }
     return getWaStatusPayload();
   });
-
-  ipcMain.handle('wa:startQr', async () => {
-    requireSuperAdmin();
-    return await initWhatsAppBaileys(false);
-  });
-
-  ipcMain.handle('wa:changeLogin', async () => {
-    requireSuperAdmin();
-    return await resetWhatsAppLoginForChange();
-  });
+  ipcMain.handle('wa:startQr', async () => { requireSuperAdmin(); return await initWhatsAppBaileys(false); });
+  ipcMain.handle('wa:changeLogin', async () => { requireSuperAdmin(); return await resetWhatsAppLoginForChange(); });
 
   ipcMain.handle('bills:sendWhatsappOneClick', async (_event, billId) => {
     requireAuth();
-    const online = await checkInternetAccess();
-    if (!online) {
-      throw new Error('No internet connection. Please connect to the internet to send via WhatsApp.');
-    }
-
+    if (!(await checkInternetAccess())) throw new Error('No internet connection. Please connect to the internet to send via WhatsApp.');
     const bills = queryAll('SELECT * FROM bills WHERE id = ?', [Number(billId)]);
-    if (bills.length === 0) throw new Error('Record was not found.');
+    if (!bills.length) throw new Error('Record was not found.');
     const bill = bills[0];
-
     const phoneDigits = normalizePhone(bill.customer_mobile);
-    if (!isValidMobile(phoneDigits)) {
-      throw new Error('Customer does not have a valid 10-digit mobile number.');
+    if (!isValidMobile(phoneDigits)) throw new Error('Customer does not have a valid 10-digit mobile number.');
+
+    if (!waConnected || !waSock) {
+      return { ok: false, notLoggedIn: true, message: 'Not logged in to WhatsApp.' };
     }
 
     const items = queryAll('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY id ASC', [Number(billId)]);
@@ -3604,69 +2347,25 @@ app.whenReady().then(async () => {
       store_gst_number: getSetting('store_gst_number', ''),
       sender_whatsapp: getSetting('sender_whatsapp', ''),
       sender_email: getSetting('sender_email', ''),
-      payment_qr_data: getSetting('payment_qr_data', ''),
+      payment_qr_data: getSetting('payment_qr_data', '')
     };
-
     const pdfPath = await buildBillPdfFile(bill, items, config);
     const isQuotation = String(bill.doc_type || 'bill') === 'quotation';
     const hideStoreName = Boolean(Number(bill.hide_store_name));
     const senderLabel = hideStoreName ? 'our team' : `*${config.shop_name}*`;
     const docWord = isQuotation ? `Quotation #${bill.id}` : `Bill #${bill.id}`;
-    const amountPart = isQuotation
-      ? `(Total: ₹${Number(bill.grand_total).toFixed(2)}).`
-      : `(Total: ₹${Number(bill.grand_total).toFixed(2)} • Mode: ${bill.payment_mode || 'CASH'}).`;
-    const caption =
-      `Hello ${bill.customer_name}, please find your ${docWord} ${amountPart}\n` +
-      `Regards, ${senderLabel}`;
+    const caption = `Hello ${bill.customer_name}, please find your ${docWord} (Total: ₹${Number(bill.grand_total).toFixed(2)}) PDF attached.\nRegards, ${senderLabel}`;
 
-    const jid = `91${phoneDigits}@s.whatsapp.net`;
-
-    try {
-      if (!waSock || !waConnected) {
-        await initWhatsAppBaileys(false);
-        for (let i = 0; i < 8 && !waConnected; i++) {
-          await new Promise((r) => setTimeout(r, 400));
-        }
-      }
-      if (!waSock || !waConnected) {
-        throw new Error('WhatsApp session is not linked.');
-      }
-
-      const pdfBuffer = fs.readFileSync(pdfPath);
-      const pdfName = path.basename(pdfPath);
-      await waSock.sendMessage(jid, {
-        document: pdfBuffer,
-        mimetype: 'application/pdf',
-        fileName: pdfName,
-        caption
-      });
-
-      return { ok: true, via: 'baileys', recipient: phoneDigits };
-    } catch (_baileysErr) {
-      try {
-        const driveLink = await uploadBillPdfToDriveAndGetLink(pdfPath, path.basename(pdfPath));
-        const linkMessage = `${caption}\nView PDF: ${driveLink}`;
-
-        if (waSock && waConnected) {
-          await waSock.sendMessage(jid, { text: linkMessage });
-        } else {
-          const waPhone = `91${phoneDigits}`;
-          await shell.openExternal(`https://wa.me/${waPhone}?text=${encodeURIComponent(linkMessage)}`);
-        }
-        return { ok: true, via: 'drive_fallback', recipient: phoneDigits };
-      } catch (_driveErr) {
-        const waPhone = `91${phoneDigits}`;
-        await shell.openExternal(`https://wa.me/${waPhone}?text=${encodeURIComponent(caption)}`);
-        return { ok: true, via: 'text_fallback', recipient: phoneDigits };
-      }
-    }
+    await waSock.sendMessage(`91${phoneDigits}@s.whatsapp.net`, {
+      document: fs.readFileSync(pdfPath),
+      mimetype: 'application/pdf',
+      fileName: path.basename(pdfPath),
+      caption
+    });
+    return { ok: true, via: 'baileys', recipient: phoneDigits };
   });
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
