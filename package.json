@@ -38,7 +38,7 @@
     "electron-builder": "^25.1.8"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^7.2.3",
+    "@whiskeysockets/baileys": "^7.3.0",
     "chart.js": "^4.6.3",
     "electron-log": "^5.4.4",
     "electron-updater": "^6.8.11",
